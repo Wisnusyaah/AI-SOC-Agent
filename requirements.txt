@@ -1,0 +1,23 @@
+# SamiGPT dependencies
+
+# HTTP client for integrations
+requests>=2.31.0
+httpx>=0.27.0
+
+# Web server for configuration management
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+websockets>=12.0
+cryptography>=42.0.0
+argon2-cffi>=23.1.0
+
+# Detection store (PostgreSQL, or a local SQLite file when no DATABASE_URL is set)
+# SQLAlchemy 2.1 requires compiled extensions that Windows Application Control can block;
+# 2.0.x falls back to pure Python.
+sqlalchemy>=2.0,<2.1
+alembic>=1.13
+psycopg[binary]>=3.2
+python-dotenv>=1.0.0
+
+# Tests: pip install pytest pytest-asyncio

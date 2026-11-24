@@ -1,0 +1,121 @@
+# SamiGPT (CrowdStrike Falcon edition)
+
+An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict for an analyst. It is built from the SamiGPT / AI-SOC-Agent project ([M507/AI-SOC-Agent](https://github.com/M507/AI-SOC-Agent)) and trimmed to one integration: **CrowdStrike Falcon EDR**.
+
+**Falcon is read-only.** The Falcon client has no call that changes anything: no isolate, no kill, no Real Time Response, no closing alerts. The agent reads alerts and hosts and writes a finding. The analyst decides what to do.
+
+## What it does
+
+1. The poller asks Falcon for open endpoint alerts and stores them (repeats of the same incident fold into one).
+2. The worker triages each new alert with an AI model and stores a **finding**: verdict, confidence, evidence, recommendations.
+3. You read the findings on the **Triage** page.
+
+The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [documentation/triage.md](documentation/triage.md).
+
+| MCP tool | What it does |
+| --- | --- |
+| `list_detections` | Recent Falcon alerts, newest first (optionally for one host, optionally only open ones) |
+| `get_detection_details` | Severity, tactic and technique, file, hash, process, command line, user |
+| `list_endpoints` | Falcon-managed hosts, most recently seen first |
+| `get_endpoint_summary` | Hostname, platform, last seen, primary user, isolation state |
+
+## Quick start
+
+Needs Python 3.11 or newer (the Docker image uses 3.11).
+
+```bash
+git clone https://github.com/Wisnusyaah/AI-SOC-Agent.git
+cd AI-SOC-Agent
+python -m venv .venv
+.venv\Scripts\activate                 # Windows (Linux/macOS: source .venv/bin/activate)
+pip install -r requirements.txt
+copy config.json.example config.json   # Windows (Linux/macOS: cp). Then edit the edr block, or use the wizard
+python app.py                          # web UI on https://localhost:8081, MCP on :8082
+```
+
+`config.json`, `.env` and `certs/` are git-ignored and are created on each machine: your Falcon credentials and the self-signed TLS certificate never come from the repository, so every machine enters its own. The browser warns about the self-signed certificate on first visit; that is expected.
+
+With an empty `web.password`, the app opens the setup wizard at `/setup`: console password, **CrowdStrike Falcon**, then AI and MCP. Docker is described in [documentation/setup.md](documentation/setup.md).
+
+### Falcon configuration
+
+```json
+"edr": {
+  "edr_type": "falcon",
+  "base_url": "https://api.crowdstrike.com",
+  "api_key": "<Falcon API client ID>",
+  "timeout_seconds": 30,
+  "verify_ssl": true,
+  "additional_params": { "client_secret": "<Falcon API client secret>" }
+}
+```
+
+`base_url` is your cloud: US-1 `https://api.crowdstrike.com`, US-2 `https://api.us-2.crowdstrike.com`, EU-1 `https://api.eu-1.crowdstrike.com`. Credentials that still look like the placeholders (`your-...`) are treated as not configured, so Falcon is never called with them.
+
+API client scopes: **Alerts: Read** and **Hosts: Read**. Nothing else is needed. Use **Settings → Integrations → Test** to confirm the credentials authenticate.
+
+Only endpoint alerts are read by default (`product:'epp'`), because only they have a host and a process. Change this with `edr.additional_params.alert_filter` (an FQL expression; `""` means no filter).
+
+### Connect an AI client
+
+The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from the wizard) or over stdio with `python -m src.mcp.mcp_server`. Add it to Open WebUI or Claude under their tool settings. See [src/mcp/README.md](src/mcp/README.md).
+
+## The web UI
+
+| Page | What it is for |
+| --- | --- |
+| Triage | Start and stop the poller and the worker, see the queue, read findings, triage an alert again |
+| Sessions | Ask the AI a question in a chat, with the Falcon read tools |
+| AI provider, MCP | Which model answers (Open WebUI, OpenAI, OpenRouter, or any OpenAI-compatible URL) and the MCP listener |
+| Integrations | The Falcon API client, with a connection test |
+| Cost | Tokens and dollars per call, session and model |
+| Audit, Reports | Sign-ins and chats; saved write-ups |
+| Settings, Setup | Appearance, general options, console account, the setup wizard |
+
+## Triage worker (no UI needed)
+
+```bash
+python -m src.triage.worker          # poll Falcon, triage every new alert, store a finding for each
+python -m src.triage.worker --once   # one poll, work the queue dry, exit
+```
+
+Several workers can share one PostgreSQL. Results are on the **Triage** page, at `GET /api/triage/findings`, and in the `findings` table. The poller, the queue and the stored detections are described in [documentation/detection-store.md](documentation/detection-store.md).
+
+Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
+
+## Layout
+
+```
+src/
+  api/edr.py                         vendor-neutral EDR interface and DTOs (read-only)
+  integrations/edr/falcon/           CrowdStrike Falcon client (OAuth2, alerts, hosts)
+  orchestrator/tools_edr.py          the EDR tools the model can call
+  mcp/                               MCP server (four tools), HTTP listener, factory
+  ai_controller/                     web UI, chat sessions, cost ledger, audit
+  detections/                        detection store: ingest and dedupe
+  triage/                            job queue, poller, worker, verdict contract, findings, redaction
+  db/                                SQLAlchemy engine and Alembic migrations
+  llm/                               LLM providers (Open WebUI, OpenAI, OpenRouter, custom)
+  core/                              config, encrypted secrets, logging, TLS
+```
+
+To support another EDR, implement the `EDRClient` protocol in [src/api/edr.py](src/api/edr.py) next to the Falcon client and select it in `src/mcp/factory.py`.
+
+## Tests
+
+```bash
+pip install pytest pytest-asyncio
+pytest tests/
+```
+
+The detection-store and queue tests run on SQLite, and also on PostgreSQL when `DATABASE_URL` in `.env` (or `SAMIGPT_TEST_PG_URL`) points to a reachable server. They create and drop a throwaway schema, and never touch your tables. Every other test gets its own SQLite file.
+
+Some web tests assume a `config.json` that already has a console password hash. On a fresh clone, point `SAMIGPT_CONFIG_FILE` at a config with `web.password` set (an Argon2id hash from `src.ai_controller.web.auth.hash_password`), otherwise those tests see the setup wizard instead of the login page.
+
+## What was removed
+
+From the original project: TheHive, DFIR-IRIS, Elastic, OpenCTI, NetBox, the knowledge base, the engineering boards, Detection as Code. From this edition, because nothing used them: the response actions (isolate, release, kill, forensics) and the approval queue behind them, autoruns, runbooks and agent profiles, the rules engine, the Library and Overview pages, and the Cursor provider.
+
+## License
+
+MIT. Original work by M507; see [LICENSE](LICENSE).

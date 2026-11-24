@@ -1,0 +1,71 @@
+{
+  "logging": {
+    "log_dir": "logs",
+    "log_level": "INFO"
+  },
+  "edr": {
+    "_comment": "CrowdStrike Falcon. base_url is your Falcon cloud API URL (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com). api_key is the API client ID; the client secret goes in additional_params. Scopes: Alerts (Read) and Hosts (Read). SamiGPT only reads.",
+    "edr_type": "falcon",
+    "base_url": "https://api.crowdstrike.com",
+    "api_key": "your-falcon-client-id-here",
+    "timeout_seconds": 30,
+    "verify_ssl": true,
+    "additional_params": {
+      "client_secret": "your-falcon-client-secret-here"
+    }
+  },
+  "ai_controller": {
+    "_comment": "AI Controller configuration for managing agent executions",
+    "storage_dir": "data/ai_controller",
+    "web_port": 8081,
+    "web_host": "0.0.0.0"
+  },
+  "general": {
+    "_comment": "Investigation caps edited on the General settings page. Change them there; missing keys fall back to these defaults.",
+    "max_tool_iterations": 12,
+    "tool_result_chars": 8000,
+    "trace_chars": 6000,
+    "request_timeout_seconds": 180
+  },
+  "llm": {
+    "_comment": "LLM backend used by the web UI for freeform prompts. provider: openai | openrouter | openwebui | custom. Map OPENWEBUI_URL\u2192base_url, OPENWEBUI_KEY\u2192api_key, OPENWEBUI_MODEL\u2192model.",
+    "provider": "openwebui",
+    "max_tool_iterations": 12,
+    "system_prompt": "",
+    "openai": {
+      "api_key": "",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o"
+    },
+    "openrouter": {
+      "api_key": "",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini"
+    },
+    "openwebui": {
+      "api_key": "",
+      "base_url": "http://10.10.10.82:8080",
+      "model": "auto"
+    },
+    "custom": {
+      "api_key": "",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": ""
+    }
+  },
+  "mcp": {
+    "_comment": "HTTPS MCP listener (separate from the web UI). All HTTP routes require Bearer mcp.api_token. Stdio remains available via: python -m src.mcp.mcp_server",
+    "enabled": true,
+    "auto_start": true,
+    "host": "127.0.0.1",
+    "port": 8082,
+    "api_token": ""
+  },
+  "web": {
+    "_comment": "Required. The web UI is HTTPS-only and rejects every request without a valid session. password must be an Argon2id hash generated with hash_password (see README). A plaintext password is not accepted.",
+    "username": "admin",
+    "password": "",
+    "session_secret": "",
+    "session_ttl_seconds": 43200
+  }
+}

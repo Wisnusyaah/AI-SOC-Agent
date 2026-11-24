@@ -1,0 +1,86 @@
+# SamiGPT stack: app + PostgreSQL + 9Router (LLM gateway) + n8n (webhook workflows).
+#
+#   cp .env.example .env      # then fill in the passwords
+#   docker compose up -d --build
+#
+# Services reach each other by service name on the compose network
+# (for example http://9router:20128 or postgres:5432); only the ports below are
+# published to the host.
+
+name: samigpt
+
+services:
+  postgres:
+    image: postgres:18          # pinned: the volume layout changes between major versions
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-samigpt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-samigpt}
+    volumes:
+      - postgres_data:/var/lib/postgresql      # PostgreSQL 18+ keeps its data in a versioned subfolder
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432"   # loopback only, for psql / a DB client
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  samigpt:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SAMIGPT_CONFIG_FILE: /var/lib/samigpt/config.json
+      # The detection store (ingested Falcon detections, dedupe, triage queue). Tables are
+      # created and upgraded automatically on start.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-samigpt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samigpt}
+    ports:
+      - "${SAMIGPT_UI_PORT:-8081}:8081"     # web UI (HTTPS, self-signed certificate)
+      - "${SAMIGPT_MCP_PORT:-8082}:8082"    # MCP listener
+    volumes:
+      - samigpt_state:/var/lib/samigpt      # config.json written by the setup wizard
+      - samigpt_certs:/app/certs
+      - samigpt_data:/app/data              # sessions, cost ledger, audit log
+      - samigpt_logs:/app/logs
+
+  9router:
+    image: decolua/9router:latest
+    restart: unless-stopped
+    environment:
+      PORT: "20128"
+      INITIAL_PASSWORD: ${ROUTER_INITIAL_PASSWORD:?Set ROUTER_INITIAL_PASSWORD in .env}
+    ports:
+      - "${ROUTER_PORT:-20128}:20128"       # dashboard and OpenAI-style API
+    volumes:
+      - 9router_data:/app/data              # reuses the volume from the container you ran before
+
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: ${TZ:-Asia/Jakarta}
+      TZ: ${TZ:-Asia/Jakarta}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+      # Public base URL that Falcon will call. Use your tunnel URL (Cloudflare Tunnel, ngrok, ...).
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}   # set to true once you serve n8n over HTTPS
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n            # workflows and credentials survive restarts
+
+volumes:
+  postgres_data:
+  samigpt_state:
+  samigpt_certs:
+  samigpt_data:
+  samigpt_logs:
+  n8n_data:
+  9router_data:
+    external: true          # already exists on this machine
