@@ -1,6 +1,6 @@
 # AI Controller
 
-The web application of SamiGPT: sign-in, the Triage page, chat sessions, the settings pages, and the HTTP API behind them. It also starts the MCP listener.
+The web application of SamiGPT: sign-in, the Detection and Triage pages, chat sessions, the settings pages, and the HTTP API behind them. It also starts the MCP listener.
 
 ## Run it
 
@@ -15,7 +15,8 @@ Open `https://localhost:8081`. The certificate is self-signed, so the browser wa
 
 | Page | Code |
 | --- | --- |
-| Triage: poller and worker controls, queue, findings | `web/routes_triage.py`, `web/static/triage.js`, `src/triage/` |
+| Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes_detections.py`, `src/triage/detections.py`, `web/static/detections.js` |
+| Triage: poller and worker controls, pipeline, queue | `web/routes_triage.py`, `web/static/triage.js`, `src/triage/` |
 | Sessions: a chat with the AI and the Falcon read tools | `agent_executor.py`, `session_manager.py`, `web/server.py`, `web/static/sessions.js`, `terminal.js` |
 | AI provider, MCP | `web/routes_llm.py`, `web/routes_mcp.py`, `openwebui_mcp.py`, `web/static/settings.js` |
 | Integrations (Falcon) | `web/routes_integrations.py`, `web/static/integrations_settings.js` |

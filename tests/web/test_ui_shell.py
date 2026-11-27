@@ -42,6 +42,13 @@ def test_removed_features_are_gone_from_the_shell():
         assert not (WEB / "static" / gone).exists(), gone
 
 
+def test_detection_is_a_menu_next_to_triage():
+    html = INDEX.read_text(encoding="utf-8")
+    work = html[html.index('class="sidebar-title">Work</span>'): html.index('class="sidebar-title">AI</span>')]
+    for nav in ("nav-sessions", "nav-detection", "nav-triage"):
+        assert f'id="{nav}"' in work, nav
+
+
 def test_triage_is_the_landing_page():
     html = INDEX.read_text(encoding="utf-8")
     assert 'id="nav-triage" class="nav-item active"' in html
@@ -120,13 +127,13 @@ def test_removed_integration_panels_are_gone_from_the_shell():
     app_js = APP_JS.read_text(encoding="utf-8")
 
     assert 'id="integration-configure"' in html
-    for gone in ("integration-configure-netbox", "integration-configure-elastic", 'id="netbox-url"', "detections-content"):
+    for gone in ("integration-configure-netbox", "integration-configure-elastic", 'id="netbox-url"'):
         assert gone not in html
-    for gone in ("netbox_settings.js", "elastic_settings.js", "detections.js", "detections.css"):
+    for gone in ("netbox_settings.js", "elastic_settings.js"):
         assert gone not in html
-    for gone in ("NetBoxSettingsManager", "ElasticClustersManager", "DetectionsManager"):
+    for gone in ("NetBoxSettingsManager", "ElasticClustersManager"):
         assert gone not in app_js
-    for gone in ("netbox_settings.js", "elastic_settings.js", "detections.js"):
+    for gone in ("netbox_settings.js", "elastic_settings.js"):
         assert not (WEB / "static" / gone).exists()
 
 

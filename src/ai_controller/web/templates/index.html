@@ -36,7 +36,8 @@
         <link rel="stylesheet" href="/static/css/scrollbar.css?v=3">
         <link rel="stylesheet" href="/static/css/cost.css?v=3">
         <link rel="stylesheet" href="/static/css/pages.css?v=4">
-        <link rel="stylesheet" href="/static/css/triage.css?v=5">
+        <link rel="stylesheet" href="/static/css/triage.css?v=6">
+        <link rel="stylesheet" href="/static/css/detections.css?v=1">
     </head>
 <body>
     <div class="container">
@@ -73,6 +74,9 @@
                     </div>
                     <button type="button" id="nav-sessions" class="nav-item" data-nav="sessions">
                         <span class="nav-label">Sessions</span>
+                    </button>
+                    <button type="button" id="nav-detection" class="nav-item" data-nav="detection">
+                        <span class="nav-label">Detection</span>
                     </button>
                     <button type="button" id="nav-triage" class="nav-item active" data-nav="triage">
                         <span class="nav-label">Triage</span>
@@ -188,11 +192,36 @@
                             </div>
                         </div>
                     </div>
+                    <div id="detection-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Detection</h2>
+                                <p id="detection-caption" class="page-caption">Every alert Falcon reported, and what Falcon, the pipeline and the agent say about it. Read-only: nothing here changes an endpoint.</p>
+                            </div>
+                            <div class="page-actions">
+                                <span id="detection-updated" class="page-caption"></span>
+                                <button type="button" id="detection-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="page-body" id="detection-body">
+                            <p id="detection-status" class="page-status" role="status" hidden></p>
+                            <div id="detection-bar" class="det-bar" role="img" aria-label="Findings by verdict" hidden></div>
+                            <p id="detection-agreement" class="det-agreement" role="status" hidden></p>
+                            <div class="page-toolbar">
+                                <div id="detection-segments" class="page-segments" role="group" aria-label="Detections by verdict"></div>
+                                <input id="detection-filter" class="page-filter" type="search" placeholder="Search alerts" aria-label="Search alerts">
+                            </div>
+                            <div class="det-split">
+                                <div id="detection-table" class="det-results"></div>
+                                <aside id="detection-detail" class="det-detail" aria-live="polite"></aside>
+                            </div>
+                        </div>
+                    </div>
                     <div id="triage-content" class="page-content" style="display: none;">
                         <div class="session-header page-header">
                             <div class="page-heading">
                                 <h2>Triage</h2>
-                                <p id="triage-caption" class="page-caption">What the agent concluded about each Falcon alert. Read-only: nothing here changes an endpoint.</p>
+                                <p id="triage-caption" class="page-caption">Runs the poller and the worker and shows the queue. The alerts and what the agent concluded about them are on the Detection page.</p>
                             </div>
                             <div class="page-actions">
                                 <span id="triage-updated" class="page-caption"></span>
@@ -274,16 +303,11 @@
                             </div>
                             <p id="triage-held-note" class="triage-held-note" role="status" hidden></p>
                             <div id="triage-pipeline" class="triage-pipeline" aria-label="Triage pipeline"></div>
-                            <div id="triage-bar" class="triage-bar" role="img" aria-label="Findings by verdict" hidden></div>
-                            <p id="triage-agreement" class="triage-agreement" role="status" hidden></p>
                             <div class="page-toolbar">
-                                <div id="triage-segments" class="page-segments" role="group" aria-label="Findings by verdict"></div>
+                                <h3 class="triage-queue-title">Queue and failures</h3>
                                 <input id="triage-filter" class="page-filter" type="search" placeholder="Filter this list" aria-label="Filter this list">
                             </div>
-                            <div class="triage-split">
-                                <div id="triage-table" class="triage-list"></div>
-                                <aside id="triage-detail" class="triage-detail" aria-live="polite"></aside>
-                            </div>
+                            <div id="triage-table" class="triage-list"></div>
                         </div>
                     </div>
                     <div id="audit-content" class="page-content" style="display: none;">
@@ -752,7 +776,7 @@
     <script src="/static/toast.js?v=1"></script>
     
     <!-- API client (no dependencies) -->
-    <script src="/static/api.js?v=24"></script>
+    <script src="/static/api.js?v=25"></script>
     
     <!-- Component modules (depend on utils) -->
     <script src="/static/websocket.js?v=2"></script>
@@ -762,14 +786,15 @@
     <script src="/static/cost.js?v=2"></script>
     <script src="/static/reports.js?v=3"></script>
     <script src="/static/audit.js?v=1"></script>
-    <script src="/static/triage.js?v=8"></script>
+    <script src="/static/triage.js?v=9"></script>
+    <script src="/static/detections.js?v=2"></script>
     <script src="/static/operators.js?v=1"></script>
     
     <!-- Main application (depends on all modules) -->
     <script src="/static/settings.js?v=7"></script>
     <script src="/static/integrations_settings.js?v=9"></script>
     <script src="/static/theme.js?v=1"></script>
-    <script src="/static/app.js?v=29"></script>
+    <script src="/static/app.js?v=30"></script>
 </body>
 </html>
 

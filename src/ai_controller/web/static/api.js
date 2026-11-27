@@ -430,6 +430,24 @@ class APIClient {
         }
     }
 
+    async getDetections({ filter = 'all', q = '', limit = 50, offset = 0 } = {}) {
+        try {
+            const params = new URLSearchParams({ filter, limit: String(limit), offset: String(offset) });
+            if (q) params.set('q', q);
+            return await this.request(`/api/detections?${params.toString()}`);
+        } catch (error) {
+            return { success: false, error: error.message, detections: [] };
+        }
+    }
+
+    async getDetection(detectionId) {
+        try {
+            return await this.request(`/api/detections/${encodeURIComponent(detectionId)}`);
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
     async getTriageSummary() {
         try {
             return await this.request('/api/triage/summary');
@@ -441,22 +459,6 @@ class APIClient {
     async getDetectionStoreSummary() {
         try {
             return await this.request('/api/detection-store/summary');
-        } catch (error) {
-            return { success: false, error: error.message };
-        }
-    }
-
-    async getTriageFindings({ limit = 200 } = {}) {
-        try {
-            return await this.request(`/api/triage/findings?limit=${encodeURIComponent(limit)}`);
-        } catch (error) {
-            return { success: false, error: error.message, findings: [] };
-        }
-    }
-
-    async getTriageFinding(findingId) {
-        try {
-            return await this.request(`/api/triage/findings/${encodeURIComponent(findingId)}`);
         } catch (error) {
             return { success: false, error: error.message };
         }

@@ -1,0 +1,72 @@
+"""The Detection page is wired into the shell, only reads, and never puts untrusted text in as HTML."""
+
+import re
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
+INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
+APP_JS = (WEB / "static" / "app.js").read_text(encoding="utf-8")
+API_JS = (WEB / "static" / "api.js").read_text(encoding="utf-8")
+DETECTIONS_JS = (WEB / "static" / "detections.js").read_text(encoding="utf-8")
+DETECTIONS_CSS = (WEB / "static" / "css" / "detections.css").read_text(encoding="utf-8")
+
+
+def test_the_page_is_in_the_shell():
+    for marker in (
+        'id="nav-detection"', 'data-nav="detection"', 'id="detection-content"', 'id="detection-segments"',
+        'id="detection-table"', 'id="detection-detail"', 'id="detection-refresh"', 'id="detection-filter"',
+        "/static/detections.js", "/static/css/detections.css",
+    ):
+        assert marker in INDEX, marker
+    assert INDEX.index('id="nav-sessions"') < INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"')
+
+
+def test_the_page_is_loaded_before_the_app_and_registered():
+    assert INDEX.index("/static/detections.js") < INDEX.index("/static/app.js")
+    assert "'detection'" in APP_JS and "new DetectionsManager(this)" in APP_JS
+    assert "detectionsManager.load()" in APP_JS and "detectionsManager.stop()" in APP_JS
+
+
+def test_the_api_client_has_every_call_the_page_makes():
+    calls = re.findall(r"api\.(get[A-Za-z]+)\(", DETECTIONS_JS)
+    assert {"getDetections", "getDetection"} <= set(calls)
+    for name in calls:
+        assert f"async {name}(" in API_JS, name
+    assert "/api/detections" in API_JS
+
+
+def test_alert_and_model_text_is_never_inserted_as_html():
+    """Command lines, hostnames and model answers are attacker-influenced: textContent only."""
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert forbidden not in DETECTIONS_JS, forbidden
+
+
+def test_the_page_only_reads_and_can_triage_again():
+    assert "method:" not in DETECTIONS_JS  # the page itself never builds a request
+    assert DETECTIONS_JS.count("retriageDetection(") == 1
+    assert DETECTIONS_JS.count("window.confirm(") == 1  # triaging again spends tokens: ask first
+    assert not re.search(r"\b(isolate|approve|kill)\b", DETECTIONS_JS.lower().replace("consider containing", ""))
+
+
+def test_agreement_chips_and_the_three_statuses_are_wired():
+    for marker in (
+        "agreement", "blind", "emails_masked", "blocked_tools", "Triage again", "not_compared", "last_seen_at",
+        "Falcon:", "Triage:", "Agent:", "duplicate_of", "history",
+    ):
+        assert marker in DETECTIONS_JS, marker
+
+
+def test_the_ids_are_labelled_with_falcon_names():
+    """Analysts search Falcon with these, so the labels must be the names Falcon uses."""
+    assert "Falcon composite ID" in DETECTIONS_JS
+    assert "Device ID (aid)" in DETECTIONS_JS
+
+
+def test_the_list_is_searched_and_paged_by_the_server():
+    assert "getDetections({" in DETECTIONS_JS
+    for marker in ("filter", "offset", "q:"):
+        assert marker in DETECTIONS_JS, marker
+
+
+def test_colours_come_from_theme_tokens():
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", DETECTIONS_CSS), "use var(--color-*) so every theme works"

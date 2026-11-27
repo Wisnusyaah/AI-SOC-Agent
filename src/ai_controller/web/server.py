@@ -30,6 +30,7 @@ from .routes_mcp import router as mcp_router
 from .routes_integrations import router as integrations_router
 from .routes_detection_store import router as detection_store_router
 from .routes_triage import router as triage_router
+from .routes_detections import router as detections_router
 from .routes_usage import router as usage_router
 from .routes_reports import router as reports_router
 from .routes_audit import router as audit_router
@@ -122,6 +123,7 @@ app.include_router(mcp_router)
 app.include_router(integrations_router)
 app.include_router(detection_store_router)
 app.include_router(triage_router)
+app.include_router(detections_router)
 app.include_router(usage_router)
 app.include_router(reports_router)
 app.include_router(audit_router)

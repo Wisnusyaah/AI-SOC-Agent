@@ -31,6 +31,7 @@ class AIController {
         this.reportsManager = new ReportsManager(this);
         this.auditManager = new AuditManager(this);
         this.triageManager = new TriageManager(this);
+        this.detectionsManager = new DetectionsManager(this);
         this.operatorsManager = new OperatorsManager(this);
         
         this.init();
@@ -394,7 +395,7 @@ class AIController {
     }
     
     setActiveSection(section) {
-        const known = ['triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
+        const known = ['detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
         if (!known.includes(section)) {
             console.warn('[AIController] Unknown section:', section);
             return;
@@ -423,6 +424,7 @@ class AIController {
         const reportsContent = document.getElementById('reports-content');
         const auditContent = document.getElementById('audit-content');
         const triageContent = document.getElementById('triage-content');
+        const detectionContent = document.getElementById('detection-content');
         const operatorsContent = document.getElementById('operators-content');
 
         if (section !== 'settings') {
@@ -436,6 +438,7 @@ class AIController {
         show(reportsContent, section === 'reports' ? 'flex' : 'none');
         show(auditContent, section === 'audit' ? 'flex' : 'none');
         show(triageContent, section === 'triage' ? 'flex' : 'none');
+        show(detectionContent, section === 'detection' ? 'flex' : 'none');
         show(operatorsContent, section === 'operators' ? 'flex' : 'none');
         show(mcpContent, section === 'mcp' ? 'flex' : 'none');
         show(sessionContent, 'none');
@@ -450,6 +453,8 @@ class AIController {
             if (this.auditManager) this.auditManager.load();
         } else if (section === 'triage') {
             if (this.triageManager) this.triageManager.load();
+        } else if (section === 'detection') {
+            if (this.detectionsManager) this.detectionsManager.load();
         } else if (section === 'operators') {
             if (this.operatorsManager) this.operatorsManager.load();
         } else if (section === 'cost') {
@@ -483,6 +488,9 @@ class AIController {
 
         if (previous === 'triage' && section !== 'triage' && this.triageManager) {
             this.triageManager.stop();
+        }
+        if (previous === 'detection' && section !== 'detection' && this.detectionsManager) {
+            this.detectionsManager.stop();
         }
     }
 

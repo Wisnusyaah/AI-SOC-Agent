@@ -62,10 +62,10 @@ The model is not given the whole system. For every alert:
 
 - **Four read tools only**: `get_detection_details`, `get_endpoint_summary`, `list_detections`, `list_endpoints`. The MCP server offers the same four, and the worker's client still checks every call against that list and refuses the rest, so a tool added later would not reach the model by accident. A refused call is not executed, and it is shown on the finding as "Tried a tool it may not use", because alert text comes from the endpoint and an alert that talks the model into a write tool is worth looking at.
 - **Blind**: the analyst's decision is removed from everything the model sees: status, resolution, comments, assignee, tags and resolution times, in the alert and in every other alert the tools return. Without this the model copies the analyst ("an analyst already closed this as a false positive") instead of judging the evidence. Host state such as `contained` stays, because it is not an analyst decision.
-- **E-mail addresses are masked** before the triage worker sends anything, in the prompt and in every tool result. Each distinct address becomes `<email-N>`, numbered per alert, so one address keeps one token. The real addresses stay in your local database only. The model's answer therefore contains tokens, not addresses, and the Triage page shows how many were masked. Covered: ordinary and non-ASCII addresses and the URL-encoded form (`bob%40corp.com`). Not covered: addresses written as words ("bob at corp dot com"). Anything shaped like an address is masked, so `ssh admin@db01.corp.local` loses its user and host to one token, and `git@github.com:org/repo` too.
+- **E-mail addresses are masked** before the triage worker sends anything, in the prompt and in every tool result. Each distinct address becomes `<email-N>`, numbered per alert, so one address keeps one token. The real addresses stay in your local database only. The model's answer therefore contains tokens, not addresses, and the Detection page shows how many were masked. Covered: ordinary and non-ASCII addresses and the URL-encoded form (`bob%40corp.com`). Not covered: addresses written as words ("bob at corp dot com"). Anything shaped like an address is masked, so `ssh admin@db01.corp.local` loses its user and host to one token, and `git@github.com:org/repo` too.
 - **A status filter is not offered.** `list_detections(only_open=...)` is hidden from the model and dropped if it sends it: asking for open alerts only and comparing with the full list would show which alert an analyst had handled.
 
-**Scope.** This covers the triage worker (the Triage page and `python -m src.triage.worker`). The chat sessions use the same MCP tools without these protections, so what they send to the model provider is not masked and not blind.
+**Scope.** This covers the triage worker (the Triage and Detection pages and `python -m src.triage.worker`). The chat sessions use the same MCP tools without these protections, so what they send to the model provider is not masked and not blind.
 
 Why this matters here: the model provider can be remote even when the URL is `localhost` (a local gateway such as 9Router forwards to the real provider).
 
@@ -98,16 +98,22 @@ Alert fields come from the endpoint, and an attacker controls some of them. The 
 
 ## Looking at it
 
-**In the web UI:** open **Triage** in the sidebar (under Work). It refreshes every 8 seconds while it is open.
+**In the web UI:** the alerts and what the agent concluded about them are on the **Detection** page (sidebar, under Work); the **Triage** page runs the pipeline. Both refresh every 8 seconds while they are open.
+
+**Detection page:**
+
+- It lists **every** stored alert, newest first, not only the triaged ones. A repeat of another alert is folded into the original and shown as "×N".
+- The coloured bar and the filter buttons split the alerts by verdict, and **Not triaged** shows the ones without a finding yet. Search by host, detection name, id or any text of the stored alert; the search runs on the server, so it covers all alerts, not only the ones on screen. **Show more** loads the next 50.
+- Click an alert for three separate status lines, because they can disagree: **Falcon** (what the analyst did there, as of the last poll, with the time), **Triage** (the pipeline state, attempts, last error) and **Agent** (the verdict). Below them: the alert's fields, the evidence, the recommended next steps, the tool calls the agent made, the model and tokens used, the model's full answer, and earlier findings from "Triage again".
+- The line under the bar compares the agent's blind verdicts with what analysts decided in Falcon.
+
+**Triage page:**
 
 - The poller and worker controls are at the top (see above).
 - The strip below them follows an alert through the pipeline: detections stored, queued, running, findings, failed.
-- The coloured bar and the filter buttons split the findings by verdict. Filter by text (host, detection name, summary) in the box.
-- Click a finding for the evidence, the recommended next steps, the tool calls the agent made, the model and tokens used, and the model's full answer.
 - **Queue and failures** lists jobs that are waiting, running or failed, with the last error.
-- With no findings yet, the page shows the command to start the worker.
 
-The page can start and stop the poller and the worker, and queue a finished alert again (**Triage again**). It cannot edit a finding or touch an endpoint.
+Between them the pages can start and stop the poller and the worker, and queue a finished alert again (**Triage again**, on the Detection page). They cannot edit a finding or touch an endpoint.
 
 **API** (needs the console sign-in). The first four only read:
 

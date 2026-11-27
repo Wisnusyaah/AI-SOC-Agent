@@ -18,6 +18,29 @@ def _iso(value) -> Optional[str]:
     return value.isoformat() + "Z" if value else None
 
 
+def blind_agreement(session) -> Dict[str, int]:
+    """How often the agent's blind verdict matches what the analyst decided, one vote per alert.
+
+    Only blind findings count: a model that saw the analyst's decision proves nothing by repeating it. Each alert
+    counts once, by its latest blind finding, so "Triage again" cannot stack up the figure. ``not_compared`` is the
+    blind alerts with nothing to compare (inconclusive, or no clear analyst outcome).
+    """
+    blind_rows = session.execute(
+        sa.select(Finding.detection_id, Finding.verdict, Detection.payload)
+        .join(Detection, Detection.id == Finding.detection_id)
+        .where(Finding.blind.is_(True))
+        .order_by(Finding.created_at, Finding.id)
+    ).all()
+    latest = {detection_id: (verdict, payload) for detection_id, verdict, payload in blind_rows}
+    compared = agreed = 0
+    for verdict, payload in latest.values():
+        outcome = agreement(verdict, analyst_label((payload or {}).get("status"), (payload or {}).get("resolution")))
+        if outcome is not None:
+            compared += 1
+            agreed += outcome == "agree"
+    return {"compared": compared, "agree": agreed, "not_compared": len(latest) - compared}
+
+
 class FindingReader:
     def __init__(self, engine: Optional[Engine] = None) -> None:
         self.engine = ensure_schema(engine or get_engine())
@@ -68,26 +91,13 @@ class FindingReader:
             open_recs = session.scalar(
                 sa.select(sa.func.count()).select_from(Recommendation).where(Recommendation.status == "proposed")
             )
-            blind_rows = session.execute(
-                sa.select(Finding.detection_id, Finding.verdict, Detection.payload)
-                .join(Detection, Detection.id == Finding.detection_id)
-                .where(Finding.blind.is_(True))
-                .order_by(Finding.created_at, Finding.id)
-            ).all()
-        # Each alert counts once, by its latest blind finding: "Triage again" must not stack up the figure.
-        latest = {detection_id: (verdict, payload) for detection_id, verdict, payload in blind_rows}
-        compared = agreed = 0
-        for verdict, payload in latest.values():
-            outcome = agreement(verdict, analyst_label((payload or {}).get("status"), (payload or {}).get("resolution")))
-            if outcome is not None:
-                compared += 1
-                agreed += outcome == "agree"
+            agreement_figure = blind_agreement(session)
         return {
             "verdicts": {verdict: int(counts.get(verdict, 0)) for verdict in VERDICTS},
             "total": int(sum(counts.values())),
             "open_recommendations": int(open_recs or 0),
             # Only blind findings: a model that saw the analyst's answer proves nothing by repeating it.
-            "agreement": {"compared": compared, "agree": agreed, "not_compared": len(latest) - compared},
+            "agreement": agreement_figure,
         }
 
     @staticmethod

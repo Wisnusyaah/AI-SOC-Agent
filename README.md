@@ -8,7 +8,7 @@ An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict
 
 1. The poller asks Falcon for open endpoint alerts and stores them (repeats of the same incident fold into one).
 2. The worker triages each new alert with an AI model and stores a **finding**: verdict, confidence, evidence, recommendations.
-3. You read the findings on the **Triage** page.
+3. You read the alerts and the findings on the **Detection** page. The **Triage** page runs the pipeline.
 
 The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [documentation/triage.md](documentation/triage.md).
 
@@ -64,7 +64,8 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 
 | Page | What it is for |
 | --- | --- |
-| Triage | Start and stop the poller and the worker, see the queue, read findings, triage an alert again |
+| Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
+| Triage | Start and stop the poller and the worker, see the pipeline and the queue |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |
 | AI provider, MCP | Which model answers (Open WebUI, OpenAI, OpenRouter, or any OpenAI-compatible URL) and the MCP listener |
 | Integrations | The Falcon API client, with a connection test |
@@ -79,7 +80,7 @@ python -m src.triage.worker          # poll Falcon, triage every new alert, stor
 python -m src.triage.worker --once   # one poll, work the queue dry, exit
 ```
 
-Several workers can share one PostgreSQL. Results are on the **Triage** page, at `GET /api/triage/findings`, and in the `findings` table. The poller, the queue and the stored detections are described in [documentation/detection-store.md](documentation/detection-store.md).
+Several workers can share one PostgreSQL. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, the queue and the stored detections are described in [documentation/detection-store.md](documentation/detection-store.md).
 
 Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
 

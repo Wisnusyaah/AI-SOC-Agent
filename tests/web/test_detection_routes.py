@@ -1,0 +1,90 @@
+"""/api/detections: the Detection page's list and detail."""
+
+from fastapi.testclient import TestClient
+
+from src.ai_controller.web.server import app
+from src.detections.store import get_store
+from src.triage.queue import get_queue
+
+from tests.detections.test_store import det
+from tests.web.helpers import signed_in_client as _client
+
+FINDING = {
+    "verdict": "suspicious", "confidence": "medium", "summary": "Encoded PowerShell", "evidence": ["-enc"],
+    "tool_trace": [], "provider": "fake", "model": "m1", "usage": {}, "answer": "...", "duration_seconds": 1.0,
+    "blind": True,
+}
+
+
+def _seed():
+    """d1 triaged, d2 waiting, d1b a repeat of d1."""
+    store, queue = get_store(), get_queue()
+    store.ingest([
+        {**det("cid:ind:aid:1001", minutes=0), "hostname": "FIN-WS-042", "status": "closed", "resolution": "false_positive"},
+        det("d1b", minutes=5),
+        det("d2", endpoint="dev-002", severity="Low"),
+    ])
+    queue.enqueue_new()
+    job = next(j for j in queue.claim("w1", limit=5) if j["detection_id"] == "cid:ind:aid:1001")
+    queue.complete(job["job_id"], "w1", FINDING, [{"kind": "investigate", "detail": "Decode it"}])
+    return job["job_id"]
+
+
+def test_the_detection_api_needs_a_login():
+    response = TestClient(app, base_url="https://testserver").get("/api/detections")
+    assert response.status_code in (401, 403)
+
+
+def test_the_list_has_rows_counts_total_and_agreement(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    body = client.get("/api/detections").json()
+    assert body["success"] is True and body["total"] == 2
+    assert {row["id"] for row in body["detections"]} == {"cid:ind:aid:1001", "d2"}
+    assert body["counts"]["all"] == 2 and body["counts"]["suspicious"] == 1 and body["counts"]["untriaged"] == 1
+    assert body["agreement"]["compared"] == 1
+
+
+def test_filter_and_search_are_applied_by_the_server(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    untriaged = client.get("/api/detections", params={"filter": "untriaged"}).json()
+    assert [row["id"] for row in untriaged["detections"]] == ["d2"]
+    found = client.get("/api/detections", params={"q": "fin-ws"}).json()
+    assert [row["id"] for row in found["detections"]] == ["cid:ind:aid:1001"]
+
+
+def test_a_bad_filter_is_400_and_paging_is_validated(tmp_path):
+    client = _client(tmp_path)
+    assert client.get("/api/detections", params={"filter": "bogus"}).status_code == 400
+    assert client.get("/api/detections", params={"limit": 0}).status_code == 422
+    assert client.get("/api/detections", params={"limit": 501}).status_code == 422
+    assert client.get("/api/detections", params={"offset": -1}).status_code == 422
+
+
+def test_the_detail_returns_the_three_statuses(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    detail = client.get("/api/detections/cid:ind:aid:1001").json()["detection"]
+    assert detail["falcon"]["status"] == "closed" and detail["falcon"]["label"] == "benign"
+    assert detail["triage"]["job"]["state"] == "succeeded"
+    assert detail["finding"]["verdict"] == "suspicious" and detail["finding"]["recommendations"][0]["detail"] == "Decode it"
+    assert detail["repeats"]["count"] == 1
+
+
+def test_a_repeat_points_to_its_original(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    assert client.get("/api/detections/d1b").json()["detection"]["duplicate_of"] == "cid:ind:aid:1001"
+
+
+def test_an_unknown_detection_is_404(tmp_path):
+    client = _client(tmp_path)
+    assert client.get("/api/detections/nope").status_code == 404
+
+
+def test_a_detection_id_with_slashes_works(tmp_path):
+    client = _client(tmp_path)
+    get_store().ingest([det("tenant/ind:aid:7")])
+    response = client.get("/api/detections/tenant/ind:aid:7")
+    assert response.status_code == 200 and response.json()["detection"]["id"] == "tenant/ind:aid:7"

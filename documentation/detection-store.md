@@ -61,11 +61,13 @@ The Falcon Alerts API returns every product, not just endpoint detections. On a 
 
 ## Looking at it
 
-Read-only API (needs the console sign-in):
+Read-only API (needs the console sign-in). The Detection page uses `/api/detections`, which joins each detection with its latest finding in the database:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/detection-store/summary` | Counts per state, repeats folded, oldest waiting, settings, database (password hidden) |
+| `GET /api/detections?filter=all&q=&limit=50&offset=0` | Detections without the folded repeats, each with its latest finding; `total`, `counts` per filter, and the agreement figure. `filter` is `all`, `untriaged` or a verdict |
+| `GET /api/detections/<detection id>` | One detection with its Falcon, triage and agent status, the latest finding with its recommendations, earlier findings, and `duplicate_of` for a folded repeat |
+| `GET /api/detection-store/summary` (raw store view) | Counts per state, repeats folded, oldest waiting, settings, database (password hidden) |
 | `GET /api/detection-store?state=new&endpoint_id=...&limit=50` | Stored detections, newest first |
 | `GET /api/detection-store/<detection id>` | One detection with its full Falcon data and attempt history |
 
