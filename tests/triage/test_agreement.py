@@ -22,8 +22,8 @@ def test_analyst_label(status, resolution, label):
     ("benign", "benign", "agree"),
     ("false_positive", "benign", "agree"),
     ("true_positive", "malicious", "agree"),
-    ("suspicious", "malicious", "agree"),
-    ("suspicious", "benign", "differs"),
+    ("suspicious", "malicious", None),   # "suspicious" means not known yet: nothing to compare
+    ("suspicious", "benign", None),
     ("true_positive", "benign", "differs"),
     ("benign", "malicious", "differs"),
     ("false_positive", "malicious", "differs"),

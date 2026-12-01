@@ -10,11 +10,11 @@ from __future__ import annotations
 from typing import Optional
 
 _ANALYST_SIDE = {"false_positive": "benign", "true_positive": "malicious"}
+# "suspicious" and "inconclusive" mean the agent does not know yet, so there is nothing to compare.
 _VERDICT_SIDE = {
     "benign": "benign",
     "false_positive": "benign",
     "true_positive": "malicious",
-    "suspicious": "malicious",
 }
 
 
@@ -26,7 +26,7 @@ def analyst_label(status: Optional[str], resolution: Optional[str]) -> Optional[
 
 
 def agreement(verdict: str, label: Optional[str]) -> Optional[str]:
-    """"agree" or "differs", or None when there is nothing to compare (no analyst label, or the verdict is inconclusive)."""
+    """"agree" or "differs", or None when there is nothing to compare (no analyst label, or an unsure verdict)."""
     side = _VERDICT_SIDE.get(verdict)
     if label is None or side is None:
         return None

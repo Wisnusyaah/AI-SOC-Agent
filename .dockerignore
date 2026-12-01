@@ -20,3 +20,4 @@ images
 tests
 .githooks
 .cursor
+agent/history

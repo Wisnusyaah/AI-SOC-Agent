@@ -70,3 +70,24 @@ def test_the_list_is_searched_and_paged_by_the_server():
 
 def test_colours_come_from_theme_tokens():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", DETECTIONS_CSS), "use var(--color-*) so every theme works"
+
+
+def test_the_assessment_view_is_wired():
+    for marker in (
+        "checks_total", "verdict_note", "assessment", "what_happened", "authorization", "impact", "unknowns",
+        "extra_findings", "skill_hash", "percent", "Keyakinan", "Assessment", "Apa yang terjadi", "Izin", "Dampak",
+        "Belum diketahui", "terbukti", "kutipan tidak ditemukan", "tidak ada data", "wajib", "Temuan lain", "Rekomendasi",
+        "Persentase menghitung cek yang kutipan buktinya ditemukan di data. Itu bukan jaminan verdictnya benar.",
+    ):
+        assert marker in DETECTIONS_JS, marker
+
+
+def test_findings_without_checks_keep_the_old_layout():
+    assert "renderAssessment(" in DETECTIONS_JS and "renderPlainFinding(" in DETECTIONS_JS
+    for marker in ("Evidence", "Recommended next steps"):
+        assert marker in DETECTIONS_JS, marker
+
+
+def test_a_failed_alert_without_a_finding_can_be_retried():
+    assert "Retry triage" in DETECTIONS_JS
+    assert re.search(r"state === 'failed'\)\s*host\.append\(this\.triageAgainButton\(detail, 'Retry triage'\)\)", DETECTIONS_JS)

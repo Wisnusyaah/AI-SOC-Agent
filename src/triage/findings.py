@@ -41,6 +41,11 @@ def blind_agreement(session) -> Dict[str, int]:
     return {"compared": compared, "agree": agreed, "not_compared": len(latest) - compared}
 
 
+def percent_of(answered: Optional[int], total: Optional[int]) -> Optional[int]:
+    """Share of the skill's checks that have a quote in the data, or None for a finding without checks."""
+    return round(100 * (answered or 0) / total) if total else None
+
+
 class FindingReader:
     def __init__(self, engine: Optional[Engine] = None) -> None:
         self.engine = ensure_schema(engine or get_engine())
@@ -118,6 +123,11 @@ class FindingReader:
             "verdict": finding.verdict,
             "confidence": finding.confidence,
             "summary": finding.summary,
+            "percent": percent_of(finding.checks_answered, finding.checks_total),
+            "checks_answered": finding.checks_answered,
+            "checks_total": finding.checks_total,
+            "model_verdict": finding.model_verdict,
+            "verdict_note": finding.verdict_note,
             "blind": bool(finding.blind),
             "analyst": analyst,
             "agreement": agreement(finding.verdict, analyst["label"]) if finding.blind else None,
@@ -133,6 +143,11 @@ class FindingReader:
                 answer=finding.answer,
                 duration_seconds=finding.duration_seconds,
                 redaction=finding.redaction or {},
+                assessment=finding.assessment,
+                checks=finding.checks,
+                extra_findings=finding.extra_findings,
+                skill=finding.skill,
+                skill_hash=finding.skill_hash,
             )
         return data
 

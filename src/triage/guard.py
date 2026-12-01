@@ -1,8 +1,8 @@
 """
 The tool client the triage model gets: four read tools, and everything they return is redacted.
 
-The MCP server offers more (runbook tools that write files, rules, agent profiles). Alert text is controlled
-by the endpoint, so a model that has been talked into calling a write tool must not be able to. A call to
+The server offers only these four today; the list is still checked on every call. Alert text is controlled
+by the endpoint, so a model that has been talked into calling some other tool must not be able to. A call to
 anything outside the allowed set is answered with an error, never executed, and remembered in ``blocked`` so
 the finding can show it.
 """
@@ -41,6 +41,7 @@ class GuardedToolClient:
         self._allowed = allowed
         self._redactor = redactor
         self.blocked: List[str] = []
+        self.seen: List[str] = []  # what the tools gave the model: the data its quotes are checked against
 
     async def list_tools(self) -> List[Dict[str, Any]]:
         tools = [tool for tool in await self._inner.list_tools() if tool.get("name") in self._allowed]
@@ -56,5 +57,8 @@ class GuardedToolClient:
         try:
             data = json.loads(result)
         except (TypeError, ValueError):
-            return self._redactor.text(result if isinstance(result, str) else str(result))
-        return json.dumps(self._redactor.tool_result(data), default=str)
+            given = self._redactor.text(result if isinstance(result, str) else str(result))
+        else:
+            given = json.dumps(self._redactor.tool_result(data), default=str)
+        self.seen.append(given)
+        return given

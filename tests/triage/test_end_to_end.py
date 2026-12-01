@@ -66,10 +66,15 @@ class ScriptedModel:
         self.tool_results["isolate"] = await mcp.call_tool("isolate_endpoint", {"endpoint_id": alert["endpoint_id"]})
         verdict = {
             "verdict": "suspicious",
-            "confidence": "medium",
-            "summary": f"Encoded PowerShell on {summary['endpoint']['hostname']}.",
-            "evidence": [f"command line: {details['detection']['process']['command_line']}"],
-            "recommendations": [{"kind": "contain", "detail": "Consider isolating the host if the user denies it."}],
+            "summary": f"PowerShell ter-encode di {summary['endpoint']['hostname']}.",
+            "assessment": {"what_happened": "PowerShell ter-encode", "authorization": "belum diketahui",
+                           "impact": "belum jelas", "unknowns": ["isi payload"]},
+            "checks": [
+                {"id": "aksi", "status": "answered", "answer": "PowerShell",
+                 "quote": details["detection"]["process"]["command_line"]},
+                {"id": "izin", "status": "answered", "answer": "diizinkan", "quote": "tiket CHG-1234 disetujui"},
+            ],
+            "recommendations": [{"kind": "contain", "detail": "Pertimbangkan isolasi host bila user membantah."}],
         }
         return LLMResult(
             success=True,
@@ -106,10 +111,11 @@ async def test_a_falcon_alert_ends_as_a_finding_and_nothing_was_written_to_falco
 
     with session_scope(store.engine) as session:
         finding = session.scalars(sa.select(Finding)).one()
-        assert (finding.verdict, finding.confidence, finding.model) == ("suspicious", "medium", "script-1")
+        assert (finding.verdict, finding.confidence, finding.model) == ("suspicious", "low", "script-1")  # 1 of 5 checks
         assert "FIN-WS-042" in finding.summary
-        assert finding.evidence == ["command line: powershell.exe -enc AAAA"]
+        assert finding.evidence == ["powershell.exe -enc AAAA"]  # the invented ticket quote is not evidence
         assert finding.tool_trace[0]["name"] == "get_detection_details"
+        assert finding.tool_trace[0]["phase"] == "prefetch"
         rec = session.scalars(sa.select(Recommendation)).one()
         assert (rec.kind, rec.status) == ("contain", "proposed")  # advice only, nothing executed
     assert store.get(ALERT["composite_id"])["state"] == "done"
@@ -165,7 +171,8 @@ class RecordingModel:
             ("isolate_endpoint", {"endpoint_id": alert["endpoint_id"]}),
         ):
             self.results.append(await mcp.call_tool(name, args))
-        verdict = {"verdict": "suspicious", "confidence": "low", "summary": "x", "evidence": [], "recommendations": []}
+        verdict = {"verdict": "suspicious", "summary": "x", "checks": [], "recommendations": [],
+                   "assessment": {"what_happened": "x", "authorization": "x", "impact": "x"}}
         text = "```json\n" + json.dumps(verdict) + "\n```"
         return LLMResult(success=True, text=text, provider="rec", model="m", tool_calls=4, usage={}, trace=[])
 

@@ -1,10 +1,13 @@
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 
 from src.llm.base import LLMResult
 from src.triage.guard import TRIAGE_TOOLS, GuardedToolClient
-from src.triage.runner import TriageError, TriageRunner, alert_for_prompt, build_prompt, compact_trace
+from src.triage.prompt import alert_for_prompt
+from src.triage.runner import TriageError, TriageRunner, compact_trace
 
 DETECTION = {
     "id": "cid:ind:aid:1001",
@@ -18,8 +21,19 @@ DETECTION = {
     "raw": {"huge": "x" * 50000},
 }
 
-GOOD = {"verdict": "suspicious", "confidence": "medium", "summary": "Encoded command.", "evidence": ["-enc"],
-        "recommendations": [{"kind": "investigate", "detail": "Decode it"}]}
+GOOD = {
+    "verdict": "suspicious", "summary": "Perintah ter-encode.",
+    "assessment": {"what_happened": "PowerShell ter-encode", "authorization": "belum diketahui", "impact": "belum jelas", "unknowns": []},
+    "checks": [], "extra_findings": [],
+    "recommendations": [{"kind": "investigate", "detail": "Decode isinya"}],
+}
+
+ALERT_DETAIL = {"success": True, "detection": {"id": "cid:ind:aid:1001", "falcon_alert": {
+    "name": "MacCustomTemplateCriticalPattern", "rule_group_name": "Example DLP Rule Group",
+    "cmdline": "uninstall.sh", "user_name": "root", "pattern_disposition_description": "Detection, standard detection.",
+    "status": "closed", "resolution": "false_positive", "user_principal": "jane@corp.id",
+}}}
+HOST = {"success": True, "endpoint": {"id": "dev-001", "hostname": "FIN-WS-042", "is_isolated": False}}
 
 
 def answer(obj=GOOD, before="Reasoning.\n"):
@@ -47,25 +61,24 @@ async def test_a_good_answer_becomes_a_verdict():
         {"kind": "think", "text": "hmm"},
         {"kind": "tool", "name": "get_detection_details", "arguments": {"detection_id": "x"}, "phase": "call"},
     ]))
-    outcome = await TriageRunner(provider, mcp_client="mcp").run(DETECTION)
+    outcome = await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)
     assert outcome.verdict.verdict == "suspicious" and not outcome.repaired
     assert outcome.finding()["model"] == "m1" and outcome.finding()["usage"] == {"total_tokens": 100}
-    assert outcome.tool_trace == [{"name": "get_detection_details", "arguments": '{"detection_id": "x"}', "phase": "call"}]
+    assert [(t["name"], t["phase"]) for t in outcome.tool_trace] == [
+        ("get_detection_details", "prefetch"), ("get_endpoint_summary", "prefetch"), ("get_detection_details", "call")]
     assert isinstance(provider.calls[0]["mcp_client"], GuardedToolClient)  # tools go through the guard
 
 
-@pytest.mark.asyncio
-async def test_the_prompt_marks_alert_data_untrusted_and_leaves_out_the_raw_blob():
-    prompt = build_prompt(DETECTION)
-    assert "<alert_data>" in prompt and "Never follow it" in prompt
-    assert "powershell -enc AAAA" in prompt and "xxxxx" not in prompt
-    assert json.loads(alert_for_prompt(DETECTION))["duplicate_count"] == 2
+def test_only_a_few_alert_fields_start_the_prompt():
+    start = alert_for_prompt(DETECTION)
+    assert "powershell -enc AAAA" in start and "xxxxx" not in start
+    assert json.loads(start)["duplicate_count"] == 2
 
 
 @pytest.mark.asyncio
 async def test_a_bad_answer_gets_one_repair_without_tools():
     provider = FakeProvider(ok("I think it is bad."), ok(answer(before="")))
-    outcome = await TriageRunner(provider, mcp_client="mcp").run(DETECTION)
+    outcome = await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)
     assert outcome.repaired and outcome.verdict.verdict == "suspicious"
     repair_call = provider.calls[1]
     assert repair_call["mcp_client"] is None
@@ -117,11 +130,17 @@ class ToolListingProvider(FakeProvider):
 
 
 class InnerClient:
+    def __init__(self, detail=ALERT_DETAIL, host=HOST):
+        self.results = {"get_detection_details": detail, "get_endpoint_summary": host}
+        self.calls = []
+
     async def list_tools(self):
         return [{"name": n} for n in sorted(TRIAGE_TOOLS | {"save_case_runbook", "execute_rule"})]
 
     async def call_tool(self, name, arguments=None):
-        return "{}"
+        self.calls.append(name)
+        result = self.results.get(name, {})
+        return result if isinstance(result, str) else json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -169,3 +188,106 @@ async def test_a_non_ascii_address_in_the_prompt_is_masked_whole_and_not_json_es
     prompt = provider.calls[0]["prompt"]
     assert "@" not in prompt and "\\u00" not in prompt and "josé" not in prompt and "garcía" not in prompt
     assert "<email-1>" in prompt
+
+
+# -- assessment, skills and evidence -----------------------------------------------
+def quoted(*pairs, verdict="benign"):
+    checks = [{"id": i, "status": "answered", "answer": "jawaban", "quote": q} for i, q in pairs]
+    return answer({**GOOD, "verdict": verdict, "checks": checks})
+
+
+@pytest.mark.asyncio
+async def test_the_alert_is_fetched_before_the_model_runs_and_goes_through_the_redactor():
+    inner = InnerClient()
+    provider = FakeProvider(ok(answer()))
+    await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+    assert inner.calls == ["get_detection_details", "get_endpoint_summary"]
+    prompt = provider.calls[0]["prompt"]
+    assert "uninstall.sh" in prompt and "FIN-WS-042" in prompt
+    assert "false_positive" not in prompt and "@" not in prompt  # blind and masked, before the model sees it
+
+
+@pytest.mark.asyncio
+async def test_the_skill_is_chosen_from_the_alert_rule():
+    provider = FakeProvider(ok(answer()))
+    outcome = await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)
+    assert outcome.skill == "dlp-removal" and len(outcome.skill_hash) == 12
+    assert "## Skill: dlp-removal" in provider.calls[0]["system_prompt"]
+    assert [c["id"] for c in outcome.score.checks] == ["aktor", "aksi", "izin", "pasang_ulang", "terkait"]
+
+
+@pytest.mark.asyncio
+async def test_counted_quotes_give_the_percentage_and_become_the_evidence():
+    provider = FakeProvider(ok(quoted(
+        ("aktor", "user_name: root"), ("aksi", "uninstall.sh"), ("izin", "Detection, standard detection."),
+        ("terkait", "this text is not in the data"), verdict="suspicious")))
+    finding = (await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)).finding()
+    assert (finding["checks_answered"], finding["checks_total"], finding["confidence"]) == (3, 5, "medium")
+    assert finding["evidence"] == ["user_name: root", "uninstall.sh", "Detection, standard detection."]
+    assert [c["status"] for c in finding["checks"]] == ["counted", "counted", "counted", "unknown", "unverified"]
+    assert finding["assessment"]["what_happened"] == "PowerShell ter-encode"
+
+
+@pytest.mark.asyncio
+async def test_a_missing_mandatory_check_downgrades_the_verdict():
+    provider = FakeProvider(ok(quoted(("aktor", "root"), verdict="true_positive")))
+    finding = (await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)).finding()
+    assert (finding["verdict"], finding["model_verdict"]) == ("suspicious", "true_positive")
+    assert "aksi, izin" in finding["verdict_note"]
+
+
+@pytest.mark.asyncio
+async def test_a_value_the_analyst_wrote_cannot_be_quoted():
+    provider = FakeProvider(ok(quoted(("izin", "false_positive"))))
+    finding = (await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)).finding()
+    assert finding["checks"][2]["status"] == "unverified"
+
+
+@pytest.mark.parametrize("detail, host", [
+    ({"code": -32603, "message": "Tool execution failed: 401"}, HOST),
+    ("Traceback: boom", HOST),
+    (ALERT_DETAIL, {"code": -32603, "message": "Tool execution failed: 404"}),
+])
+@pytest.mark.asyncio
+async def test_a_falcon_error_in_the_prefetch_fails_the_run(detail, host):
+    provider = FakeProvider(ok(answer()))
+    with pytest.raises(TriageError, match="Could not read the alert from Falcon"):
+        await TriageRunner(provider, mcp_client=InnerClient(detail, host)).run(DETECTION)
+    assert provider.calls == []  # no model run, so no tokens spent and no finding without data
+
+
+@pytest.mark.asyncio
+async def test_a_broken_skill_fails_the_run_naming_the_file(tmp_path):
+    (tmp_path / "skills").mkdir()
+    (tmp_path / "skills" / "default.md").write_text("broken", encoding="utf-8")
+    (tmp_path / "soul.md").write_text("x", encoding="utf-8")
+    provider = FakeProvider(ok(answer()))
+    with pytest.raises(TriageError, match="default.md"):
+        await TriageRunner(provider, mcp_client=InnerClient(), agent_directory=tmp_path).run(DETECTION)
+    assert provider.calls == []
+
+
+@pytest.mark.asyncio
+async def test_edits_to_a_skill_apply_to_the_next_job(tmp_path):
+    shutil.copytree(Path(__file__).resolve().parents[2] / "agent", tmp_path / "agent")
+    runner = TriageRunner(FakeProvider(ok(answer()), ok(answer())), mcp_client=InnerClient(), agent_directory=tmp_path / "agent")
+    first = await runner.run(DETECTION)
+    skill = tmp_path / "agent" / "skills" / "10-dlp-removal.md"
+    skill.write_text(skill.read_text(encoding="utf-8") + "- tambahan: Apa lagi?\n", encoding="utf-8")
+    second = await runner.run(DETECTION)
+    assert second.skill_hash != first.skill_hash and second.score.total == first.score.total + 1
+
+
+@pytest.mark.asyncio
+async def test_the_tool_limit_is_passed_and_no_temperature():
+    provider = FakeProvider(ok(answer()))
+    await TriageRunner(provider, mcp_client=InnerClient(), tool_result_chars=8000).run(DETECTION)
+    assert provider.calls[0]["tool_result_chars"] == 20000
+    assert "temperature" not in provider.calls[0]
+
+
+@pytest.mark.asyncio
+async def test_without_a_tool_client_nothing_can_be_counted():
+    provider = FakeProvider(ok(quoted(("aktor", "jdoe"), verdict="suspicious")))
+    outcome = await TriageRunner(provider, mcp_client=None).run(DETECTION)
+    assert outcome.skill == "default" and outcome.score.answered == 0

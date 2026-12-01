@@ -1,4 +1,4 @@
-"""Append-only sign-in log and the audit feed (sign-ins and chats)."""
+"""Append-only log of sign-ins and agent changes, and the audit feed (those and the chats)."""
 
 from __future__ import annotations
 
@@ -43,6 +43,32 @@ def record_signin(outcome: str, username: str, ip: str) -> None:
         "ip": (ip or "").strip()[:64],
         "outcome": outcome,
     }
+    _append(event)
+
+
+_AGENT_ACTIONS = {"created": "Created", "saved": "Saved", "deleted": "Deleted", "restored": "Restored"}
+
+
+def record_agent_change(
+    username: str, ip: str, action: str, target: str, old_digest: Optional[str], new_digest: Optional[str]
+) -> None:
+    """Append one change to the agent's soul or a skill: it changes how alerts are judged."""
+    if action not in _AGENT_ACTIONS:
+        raise ValueError(f"Unknown agent change {action!r}")
+    _append({
+        "id": str(uuid4()),
+        "at": datetime.now().isoformat(timespec="seconds"),
+        "username": (username or "").strip()[:128],
+        "ip": (ip or "").strip()[:64],
+        "kind": "agent",
+        "action": action,
+        "target": target[:64],
+        "old_digest": old_digest,
+        "new_digest": new_digest,
+    })
+
+
+def _append(event: Dict[str, Any]) -> None:
     path = audit_log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(event, ensure_ascii=False) + "\n"
@@ -53,6 +79,14 @@ def record_signin(outcome: str, username: str, ip: str) -> None:
 
 
 def read_signins() -> List[Dict[str, Any]]:
+    return [item for item in _read() if item.get("outcome") in _SIGNIN]
+
+
+def read_agent_changes() -> List[Dict[str, Any]]:
+    return [item for item in _read() if item.get("kind") == "agent" and item.get("action") in _AGENT_ACTIONS]
+
+
+def _read() -> List[Dict[str, Any]]:
     path = audit_log_path()
     if not path.is_file():
         return []
@@ -67,7 +101,7 @@ def read_signins() -> List[Dict[str, Any]]:
             item = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if isinstance(item, dict) and item.get("outcome") in _SIGNIN:
+        if isinstance(item, dict):
             found.append(item)
     return found
 
@@ -75,9 +109,23 @@ def read_signins() -> List[Dict[str, Any]]:
 def build_audit(
     signins: Iterable[Dict[str, Any]],
     sessions: Iterable[Session],
+    changes: Iterable[Dict[str, Any]] = (),
     limit: int = LIMIT,
 ) -> Dict[str, Any]:
     events: List[Dict[str, Any]] = []
+    for item in changes:
+        versions = " → ".join(digest or "—" for digest in (item.get("old_digest"), item.get("new_digest")))
+        events.append({
+            "id": item.get("id") or str(uuid4()),
+            "at": item.get("at") or "",
+            "kind": "agent",
+            "who": item.get("username") or "—",
+            "summary": f"{_AGENT_ACTIONS.get(item.get('action'), 'Changed')} agent {item.get('target')} ({versions})",
+            "outcome": item.get("action") or "",
+            "ip": item.get("ip") or "",
+            "session_id": None,
+            "session_name": "",
+        })
     for item in signins:
         outcome = item.get("outcome") or ""
         ip = (item.get("ip") or "").strip()

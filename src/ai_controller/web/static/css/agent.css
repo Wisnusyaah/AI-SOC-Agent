@@ -1,0 +1,92 @@
+/* Agent page: soul editor, skill list and skill form. Colours come from the theme tokens only. */
+
+.agent-tabs { display: flex; gap: 6px; }
+
+.agent-split { display: flex; align-items: flex-start; gap: 16px; }
+
+.agent-list {
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.agent-list .agent-skill { display: flex; align-items: center; gap: 8px; text-align: left; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
+.agent-list .agent-skill.is-selected,
+.agent-list .agent-new.is-selected { background: var(--color-selection); border-color: var(--color-accent); }
+.agent-order { min-width: 22px; font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); }
+.agent-skill-name { flex: 1; overflow-wrap: anywhere; }
+.agent-broken { font-size: 11px; font-weight: 600; color: var(--color-danger-text); }
+
+.agent-main { flex: 1 1 auto; min-width: 0; max-width: 900px; display: flex; flex-direction: column; gap: 14px; }
+
+.agent-form { display: flex; flex-direction: column; gap: 14px; }
+.agent-row { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.agent-block { display: flex; flex-direction: column; gap: 8px; }
+.agent-field { display: flex; flex-direction: column; gap: 4px; }
+.agent-label { margin: 0; font-size: 12px; font-weight: 600; color: var(--color-text-strong); }
+.agent-hint { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+
+.agent-input {
+    padding: 7px 10px;
+    background: var(--color-sunken);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.agent-input:focus { outline: none; border-color: var(--color-accent); }
+.agent-input:disabled { opacity: 0.6; }
+textarea.agent-input { width: 100%; resize: vertical; line-height: 1.5; }
+.agent-small { width: 90px; }
+.agent-id { width: 160px; font-family: var(--font-mono); }
+.agent-grow { flex: 1 1 240px; }
+.agent-must { display: flex; align-items: center; gap: 4px; min-width: 62px; padding-top: 7px; font-size: 12px; color: var(--color-text); }
+.agent-add { align-self: flex-start; }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.agent-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+}
+
+#agent-status .agent-reload { margin-left: 10px; }
+
+.agent-panel {
+    padding: 12px 14px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.agent-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.agent-panel-head h3 { margin: 0; font-size: 14px; color: var(--color-text-strong); }
+.agent-versions { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.agent-versions li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.agent-versions code { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); }
+
+.agent-pre {
+    margin: 10px 0 0;
+    padding: 10px;
+    max-height: 360px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--color-sunken);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+    .agent-split { flex-direction: column; }
+    .agent-list, .agent-main { flex-basis: auto; width: 100%; }
+}

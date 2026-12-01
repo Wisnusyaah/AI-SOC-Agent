@@ -45,16 +45,82 @@ It uses the same `config.json` (Falcon credentials, LLM provider) and the same d
 
 ```
 Falcon ──poll──▶ detections (dedupe) ──▶ jobs ──claim──▶ agent run ──▶ findings + recommendations
-         every 2 min   one row per incident   one per detection   tools: read only     verdict, evidence, advice
+         every 2 min   one row per incident   one per detection   tools: read only     verdict, checks, advice
 ```
 
 1. **Poll.** One worker holds the poller lock (a PostgreSQL advisory lock) and asks Falcon for open endpoint alerts (`product:'epp'` and `status:'new'`) created in the last `hours-back` hours. If that worker dies, another takes over within one poll interval. Falcon errors (rate limit, outage) are logged and retried next cycle.
 2. **Store and dedupe.** Same rules as the [detection store](detection-store.md). A repeat of an incident already stored is counted on the original and gets no job.
 3. **Queue.** Every new detection gets one job and the detection becomes `queued`. Polling the same alert again never creates a second job.
 4. **Claim.** A worker takes the most severe job first (`FOR UPDATE SKIP LOCKED`) and holds it with a lease, renewed every third of the lease. A worker that dies simply lets the lease run out and the job is taken again.
-5. **Run.** The model gets the alert fields and uses the Falcon read tools (`get_detection_details`, `get_endpoint_summary`, `list_detections`, `list_endpoints`) in-process. The response tools are not offered, and the Falcon client would refuse them anyway.
-6. **Verdict.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
-7. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
+5. **Run.** The worker loads `agent/soul.md` and the skills, fetches the alert and its host through the same guard the model uses, picks one skill from the alert's rule, and runs the model. The model can then call the four read tools as often as it likes.
+6. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
+7. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
+8. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
+
+## Soul and skills
+
+```
+agent/
+  soul.md                    persona and writing style
+  skills/
+    10-dlp-removal.md        rules about DLP agents being removed or stopped
+    50-custom-ioa.md         your own Custom IOA rules
+    default.md               everything else
+```
+
+A skill is a list of checks the agent must answer for one kind of alert:
+
+```
+---
+name: dlp-removal
+match:                       # any one field is enough; * is a wildcard, case does not matter
+  rule_group_name: "*DLP*"
+  rule_instance_name: "*DLP*"
+---
+Short context for this kind of alert.
+
+## Checks
+- [wajib] aktor: Who ran it, and from which parent process?
+- [wajib] izin: Is there evidence this was authorised, or that it was not?
+- terkait: Are there other alerts on this host?
+```
+
+- **The code chooses the skill**, not the model. Files are tried in name order, so give a more specific skill a lower number; `default.md` is used when nothing matches. The fields that can be matched are those of the Falcon alert (`name`, `rule_group_name`, `rule_instance_name`, `tactic`, `technique`, ...).
+- **Edit them in the console** on the **Agent** page (sidebar, under AI), or by hand. Edits apply to the next job; no restart. A broken or missing file makes the job fail with the file name in `last_error`.
+- The checks are a **floor**: the agent may use any read tool and report extra findings.
+- These files cannot change the fixed rules (read only, untrusted alert text, what each verdict means, Bahasa Indonesia, the answer format). Those are in `src/triage/prompt.py` and come first in the prompt.
+- The shipped checks are a starting point. Review them: they are SOC knowledge, and they decide the percentage.
+- `SAMIGPT_AGENT_DIR` points the worker at another folder.
+
+### The Agent page
+
+- **Soul** is a text box. **Skills** are edited with a form: order (1-99, lower is tried first), name, match conditions (`*` is a wildcard, each field once), context, and the checks with their mandatory ticks. `default` keeps its name and has no conditions, and cannot be deleted.
+- Nothing can be saved that the worker cannot read: the file the form produces is read back with the worker's own parser first.
+- A save is refused if the file changed since it was opened ("File sudah berubah, muat ulang."). What you typed stays in the form.
+- **Riwayat**: before a file is changed, renamed or deleted, its content is copied to `agent/history/<name>/<time>-<digest>-o<order>.md`. The digest is the `skill_hash` a finding stores, so the checks behind an old result can be found there. Any version can be viewed and restored, deleted skills included.
+- **Lihat prompt** shows the full system prompt for a saved skill, fixed rules included.
+- A skill file broken by hand is listed as "rusak": delete it or restore an earlier version.
+- Comments typed by hand inside the front matter or the checks list are not kept when the form saves the file.
+- Every create, save, delete and restore is on the **Audit** page with who did it and the digests.
+
+## Verdicts
+
+| Verdict | Meaning |
+| --- | --- |
+| `true_positive` | Malicious, or shown to be unauthorised |
+| `benign` | The activity happened and is shown to be legitimate |
+| `false_positive` | The rule fired on something that is not what it describes |
+| `suspicious` | The activity happened; whether it is allowed is unknown |
+| `inconclusive` | The data is not enough to say what happened |
+
+## Confidence: what the percentage means
+
+The percentage is **the share of the skill's checks that have a quote found in the data**. 3 of 5 is 60%. It is computed by code; the model states no confidence.
+
+- A check counts only if its quote appears inside one value of what the model was given (case, spacing and JSON quote marks are ignored). An invented, translated or reworded quote is shown as "kutipan tidak ditemukan" and does not count.
+- If any mandatory check does not count, `true_positive` and `benign` become `suspicious`, and `false_positive` becomes `inconclusive`. The page shows the model's own verdict and the missing checks.
+- **Limit:** it proves the quote exists, not that it proves the answer, and it is not a probability that the verdict is right.
+- Expect checks about change tickets or reinstalls to stay empty: no tool can answer them yet.
 
 ## What the model can see and do
 
@@ -71,21 +137,22 @@ Why this matters here: the model provider can be remote even when the URL is `lo
 
 Both protections are on by default and recorded on every finding: `blind`, and a `redaction` report (`emails_masked`, `fields_hidden`, `masking` and `blocked_tools`). To turn one off for an experiment, set `SAMIGPT_TRIAGE_SHOW_ANALYST=1` (the model sees the analyst's decision) or `SAMIGPT_TRIAGE_MASK_EMAILS=0` (addresses are sent as they are). A finding made with blind off says "Not blind" and is left out of the agreement figure; one made with masking off says "E-mail masking was off". A refused tool call is only recorded on a finding that was completed; if the run then fails, it appears in the worker log only.
 
-## The verdict contract
+## The answer contract
 
 ```json
 {
   "verdict": "true_positive | suspicious | benign | false_positive | inconclusive",
-  "confidence": "low | medium | high",
   "summary": "2-3 sentences",
-  "evidence": ["facts the verdict rests on, as the tools showed them"],
+  "assessment": {"what_happened": "...", "authorization": "...", "impact": "...", "unknowns": ["..."]},
+  "checks": [{"id": "aktor", "status": "answered | unknown", "answer": "...", "quote": "copied from the data"}],
+  "extra_findings": [{"finding": "...", "quote": "..."}],
   "recommendations": [{"kind": "investigate | monitor | escalate | contain | close | tune | other", "detail": "..."}]
 }
 ```
 
-The last JSON block in the answer wins, and it is decoded as real JSON, so text quoted from an alert (including fake verdicts and backticks inside a command line) cannot override or break it. Recommendations are **text for a human**. Nothing executes them; `contain` means "an analyst should consider isolating", because the agent cannot.
+The agent writes the free text in Bahasa Indonesia; keys, verdicts, ids and quotes stay as they are. The last JSON block in the answer wins, and it is decoded as real JSON, so text quoted from an alert (including fake verdicts and backticks inside a command line) cannot override or break it. Recommendations are **text for a human**. Nothing executes them; `contain` means "an analyst should consider isolating", because the agent cannot.
 
-Alert fields come from the endpoint, and an attacker controls some of them. The prompt puts them in an `<alert_data>` block and tells the model to treat them as data.
+Alert fields come from the endpoint, and an attacker controls some of them. The prompt puts them in marked blocks and tells the model to treat them as data.
 
 ## Failures
 
@@ -96,6 +163,10 @@ Alert fields come from the endpoint, and an attacker controls some of them. The 
 | Worker slow, lease taken over | The slow worker's result is discarded |
 | Falcon down while polling | Logged, retried next cycle, jobs already queued keep running |
 
+`last_error` shows what the model gateway answered (for example "model not found"), not only the status code. A `failed` alert is not retried on its own: open it on the **Detection** page and press **Retry triage**.
+
+The worker reads the AI settings again for every job, so a provider or model changed in Settings applies to the next alert.
+
 ## Looking at it
 
 **In the web UI:** the alerts and what the agent concluded about them are on the **Detection** page (sidebar, under Work); the **Triage** page runs the pipeline. Both refresh every 8 seconds while they are open.
@@ -104,8 +175,8 @@ Alert fields come from the endpoint, and an attacker controls some of them. The 
 
 - It lists **every** stored alert, newest first, not only the triaged ones. A repeat of another alert is folded into the original and shown as "×N".
 - The coloured bar and the filter buttons split the alerts by verdict, and **Not triaged** shows the ones without a finding yet. Search by host, detection name, id or any text of the stored alert; the search runs on the server, so it covers all alerts, not only the ones on screen. **Show more** loads the next 50.
-- Click an alert for three separate status lines, because they can disagree: **Falcon** (what the analyst did there, as of the last poll, with the time), **Triage** (the pipeline state, attempts, last error) and **Agent** (the verdict). Below them: the alert's fields, the evidence, the recommended next steps, the tool calls the agent made, the model and tokens used, the model's full answer, and earlier findings from "Triage again".
-- The line under the bar compares the agent's blind verdicts with what analysts decided in Falcon.
+- Click an alert for three separate status lines, because they can disagree: **Falcon** (what the analyst did there, as of the last poll, with the time), **Triage** (the pipeline state, attempts, last error) and **Agent** (the verdict). Below them: the alert's fields, the verdict note, the assessment, each check with its quote, the recommended next steps, the tool calls the agent made, the model and tokens used, the model's full answer, and earlier findings from "Triage again".
+- The line under the bar compares the agent's blind verdicts with what analysts decided in Falcon. Only `true_positive`, `benign` and `false_positive` are compared: `suspicious` and `inconclusive` mean the agent does not know.
 
 **Triage page:**
 

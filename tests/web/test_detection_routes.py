@@ -10,7 +10,7 @@ from tests.detections.test_store import det
 from tests.web.helpers import signed_in_client as _client
 
 FINDING = {
-    "verdict": "suspicious", "confidence": "medium", "summary": "Encoded PowerShell", "evidence": ["-enc"],
+    "verdict": "true_positive", "confidence": "medium", "summary": "Encoded PowerShell", "evidence": ["-enc"],
     "tool_trace": [], "provider": "fake", "model": "m1", "usage": {}, "answer": "...", "duration_seconds": 1.0,
     "blind": True,
 }
@@ -41,7 +41,7 @@ def test_the_list_has_rows_counts_total_and_agreement(tmp_path):
     body = client.get("/api/detections").json()
     assert body["success"] is True and body["total"] == 2
     assert {row["id"] for row in body["detections"]} == {"cid:ind:aid:1001", "d2"}
-    assert body["counts"]["all"] == 2 and body["counts"]["suspicious"] == 1 and body["counts"]["untriaged"] == 1
+    assert body["counts"]["all"] == 2 and body["counts"]["true_positive"] == 1 and body["counts"]["untriaged"] == 1
     assert body["agreement"]["compared"] == 1
 
 
@@ -68,7 +68,7 @@ def test_the_detail_returns_the_three_statuses(tmp_path):
     detail = client.get("/api/detections/cid:ind:aid:1001").json()["detection"]
     assert detail["falcon"]["status"] == "closed" and detail["falcon"]["label"] == "benign"
     assert detail["triage"]["job"]["state"] == "succeeded"
-    assert detail["finding"]["verdict"] == "suspicious" and detail["finding"]["recommendations"][0]["detail"] == "Decode it"
+    assert detail["finding"]["verdict"] == "true_positive" and detail["finding"]["recommendations"][0]["detail"] == "Decode it"
     assert detail["repeats"]["count"] == 1
 
 

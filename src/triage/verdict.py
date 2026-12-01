@@ -1,17 +1,9 @@
 """
-The verdict contract: how the agent's final answer becomes a structured finding.
+The answer contract: how the agent's final answer becomes structured data.
 
-The agent must end its answer with one fenced JSON block:
-
-    ```json
-    {
-      "verdict": "true_positive | suspicious | benign | false_positive | inconclusive",
-      "confidence": "low | medium | high",
-      "summary": "two or three sentences an analyst can read in ten seconds",
-      "evidence": ["each fact the verdict rests on, as the tools showed it"],
-      "recommendations": [{"kind": "investigate", "detail": "what a human should do next"}]
-    }
-    ```
+The agent must end its answer with one fenced JSON block (the exact shape is told to it by
+``prompt.output_instructions``): verdict, summary, assessment, one entry per check of the skill, extra findings
+and recommendations. It states no confidence: ``scoring`` computes that from the quotes.
 
 Recommendations are text for an analyst. Nothing here is ever executed.
 ``parse_verdict`` takes the LAST such block, so reasoning text before it (which may itself quote JSON found in
@@ -26,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 VERDICTS = ("true_positive", "suspicious", "benign", "false_positive", "inconclusive")
-CONFIDENCES = ("low", "medium", "high")
+CHECK_STATUSES = ("answered", "unknown")
 RECOMMENDATION_KINDS = (
     "investigate",   # look at something specific
     "monitor",       # watch, no action yet
@@ -38,26 +30,12 @@ RECOMMENDATION_KINDS = (
 )
 
 MAX_SUMMARY = 2000
-MAX_EVIDENCE_ITEMS = 20
-MAX_EVIDENCE_LEN = 500
+MAX_TEXT = 1000
+MAX_QUOTE = 500
+MAX_UNKNOWNS = 20
+MAX_CHECKS = 30
+MAX_EXTRA_FINDINGS = 10
 MAX_RECOMMENDATIONS = 10
-MAX_DETAIL = 1000
-
-# What to tell the agent, appended to its instructions. Kept next to the parser so they cannot drift.
-OUTPUT_INSTRUCTIONS = f"""\
-End your answer with exactly one fenced JSON block, and nothing after it:
-
-```json
-{{
-  "verdict": one of {list(VERDICTS)},
-  "confidence": one of {list(CONFIDENCES)},
-  "summary": "2-3 sentences for an analyst",
-  "evidence": ["facts the verdict rests on, as the tools showed them"],
-  "recommendations": [{{"kind": one of {list(RECOMMENDATION_KINDS)}, "detail": "what a human should do next"}}]
-}}
-```
-Use "inconclusive" when the data is not enough, never guess. Recommendations are advice for a human: you cannot run
-any response action."""
 
 
 class VerdictError(ValueError):
@@ -66,19 +44,14 @@ class VerdictError(ValueError):
 
 @dataclass
 class Verdict:
-    verdict: str
-    confidence: str
-    summary: str
-    evidence: List[str] = field(default_factory=list)
-    recommendations: List[Dict[str, str]] = field(default_factory=list)
+    """What the model said, as it said it. The verdict that gets stored may be a stricter one (see ``scoring``)."""
 
-    def finding_fields(self) -> Dict[str, Any]:
-        return {
-            "verdict": self.verdict,
-            "confidence": self.confidence,
-            "summary": self.summary,
-            "evidence": self.evidence,
-        }
+    verdict: str
+    summary: str
+    assessment: Dict[str, Any] = field(default_factory=dict)
+    checks: List[Dict[str, str]] = field(default_factory=list)
+    extra_findings: List[Dict[str, str]] = field(default_factory=list)
+    recommendations: List[Dict[str, str]] = field(default_factory=list)
 
 
 _FENCE_OPEN = re.compile(r"```(?:json|JSON)?[ \t]*\r?\n?")
@@ -96,8 +69,8 @@ def _decode_at(decoder: json.JSONDecoder, text: str, index: int):
 def _extract(text: str) -> Any:
     """The verdict object in ``text``: the LAST JSON value that follows a code fence.
 
-    Decoding with a real JSON parser (not a regex up to the next fence) matters: the evidence strings
-    quote attacker-controlled text such as command lines, and those may contain backticks or fences. Text
+    Decoding with a real JSON parser (not a regex up to the next fence) matters: the quotes carry
+    attacker-controlled text such as command lines, and those may contain backticks or fences. Text
     inside an object that already decoded is skipped, so a quoted fake verdict cannot win either.
     Without any fence, the last object containing a "verdict" key is used.
     """
@@ -140,8 +113,40 @@ def _extract(text: str) -> Any:
     raise VerdictError("No JSON verdict block found. End the answer with the fenced ```json block.")
 
 
+def _text(value: Any, limit: int = MAX_TEXT) -> str:
+    if value is None:
+        return ""
+    return (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)).strip()[:limit]
+
+
+def _objects(data: Dict[str, Any], key: str, required: bool = False) -> List[Dict[str, Any]]:
+    if key not in data and not required:
+        return []
+    items = data.get(key)
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise VerdictError(f'"{key}" must be a list of objects.')
+    return items
+
+
+def _assessment(data: Dict[str, Any]) -> Dict[str, Any]:
+    raw = data.get("assessment")
+    if not isinstance(raw, dict):
+        raise VerdictError('"assessment" must be an object with "what_happened", "authorization", "impact" and "unknowns".')
+    result: Dict[str, Any] = {}
+    for key in ("what_happened", "authorization", "impact"):
+        value = raw.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise VerdictError(f'"{key}" in "assessment" must be a non-empty string.')
+        result[key] = value.strip()[:MAX_TEXT]
+    unknowns = raw.get("unknowns", [])
+    if not isinstance(unknowns, list) or not all(isinstance(item, str) for item in unknowns):
+        raise VerdictError('"unknowns" in "assessment" must be a list of strings.')
+    result["unknowns"] = [item.strip()[:MAX_TEXT] for item in unknowns if item.strip()][:MAX_UNKNOWNS]
+    return result
+
+
 def parse_verdict(text: str) -> Verdict:
-    """Extract and validate the verdict from the agent's final answer. Raises VerdictError."""
+    """Extract and validate the answer. Raises VerdictError."""
     data = _extract(text or "")
     if not isinstance(data, dict):
         raise VerdictError("The JSON block must be an object.")
@@ -149,17 +154,28 @@ def parse_verdict(text: str) -> Verdict:
     verdict = str(data.get("verdict", "")).strip().lower()
     if verdict not in VERDICTS:
         raise VerdictError(f'"verdict" must be one of {list(VERDICTS)}, got {data.get("verdict")!r}.')
-    confidence = str(data.get("confidence", "")).strip().lower()
-    if confidence not in CONFIDENCES:
-        raise VerdictError(f'"confidence" must be one of {list(CONFIDENCES)}, got {data.get("confidence")!r}.')
     summary = data.get("summary")
     if not isinstance(summary, str) or not summary.strip():
         raise VerdictError('"summary" must be a non-empty string.')
+    assessment = _assessment(data)
 
-    evidence_raw = data.get("evidence", [])
-    if not isinstance(evidence_raw, list) or not all(isinstance(item, (str, int, float)) for item in evidence_raw):
-        raise VerdictError('"evidence" must be a list of strings.')
-    evidence = [str(item).strip()[:MAX_EVIDENCE_LEN] for item in evidence_raw if str(item).strip()]
+    checks: List[Dict[str, str]] = []
+    for item in _objects(data, "checks", required=True)[:MAX_CHECKS]:
+        check_id = _text(item.get("id"), 40)
+        if not check_id:
+            raise VerdictError('Each entry of "checks" needs an "id".')
+        status = str(item.get("status", "")).strip().lower()
+        if status not in CHECK_STATUSES:
+            raise VerdictError(f'"status" of check "{check_id}" must be one of {list(CHECK_STATUSES)}.')
+        checks.append({"id": check_id, "status": status, "answer": _text(item.get("answer")),
+                       "quote": _text(item.get("quote"), MAX_QUOTE)})
+
+    extra: List[Dict[str, str]] = []
+    for item in _objects(data, "extra_findings")[:MAX_EXTRA_FINDINGS]:
+        finding = _text(item.get("finding"))
+        if not finding:
+            raise VerdictError('Each entry of "extra_findings" needs a "finding".')
+        extra.append({"finding": finding, "quote": _text(item.get("quote"), MAX_QUOTE)})
 
     recs_raw = data.get("recommendations", [])
     if not isinstance(recs_raw, list):
@@ -170,13 +186,14 @@ def parse_verdict(text: str) -> Verdict:
             raise VerdictError('Each recommendation needs a non-empty "detail".')
         kind = str(item.get("kind", "other")).strip().lower()
         recommendations.append(
-            {"kind": kind if kind in RECOMMENDATION_KINDS else "other", "detail": str(item["detail"]).strip()[:MAX_DETAIL]}
+            {"kind": kind if kind in RECOMMENDATION_KINDS else "other", "detail": str(item["detail"]).strip()[:MAX_TEXT]}
         )
 
     return Verdict(
         verdict=verdict,
-        confidence=confidence,
         summary=summary.strip()[:MAX_SUMMARY],
-        evidence=evidence[:MAX_EVIDENCE_ITEMS],
+        assessment=assessment,
+        checks=checks,
+        extra_findings=extra,
         recommendations=recommendations,
     )

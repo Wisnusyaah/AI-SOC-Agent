@@ -114,6 +114,16 @@ class Finding(Base):
     blind: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false())
     # What was done to the data sent to the model: emails_masked, fields_hidden, blocked_tools.
     redaction: Mapped[Any] = mapped_column(JSONType, nullable=False, default=dict, server_default=sa.text("'{}'"))
+    # The assessment and the checks of the skill that was used. Empty for findings made before they existed.
+    assessment: Mapped[Any] = mapped_column(JSONType, nullable=True)  # what_happened, authorization, impact, unknowns
+    checks: Mapped[Any] = mapped_column(JSONType, nullable=True)  # one per check: status counted/unverified/unknown
+    extra_findings: Mapped[Any] = mapped_column(JSONType, nullable=True)
+    checks_answered: Mapped[Optional[int]] = mapped_column(sa.Integer)
+    checks_total: Mapped[Optional[int]] = mapped_column(sa.Integer)
+    model_verdict: Mapped[Optional[str]] = mapped_column(sa.String(32))  # what the model said before any downgrade
+    verdict_note: Mapped[Optional[str]] = mapped_column(sa.Text)
+    skill: Mapped[Optional[str]] = mapped_column(sa.String(64))
+    skill_hash: Mapped[Optional[str]] = mapped_column(sa.String(16))
     created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
 
     __table_args__ = (

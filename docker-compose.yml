@@ -48,6 +48,7 @@ services:
       - samigpt_certs:/app/certs
       - samigpt_data:/app/data              # sessions, cost ledger, audit log
       - samigpt_logs:/app/logs
+      - samigpt_agent:/app/agent            # soul, skills and their history, edited on the Agent page
 
   9router:
     image: decolua/9router:latest
@@ -81,6 +82,7 @@ volumes:
   samigpt_certs:
   samigpt_data:
   samigpt_logs:
+  samigpt_agent:
   n8n_data:
   9router_data:
     external: true          # already exists on this machine

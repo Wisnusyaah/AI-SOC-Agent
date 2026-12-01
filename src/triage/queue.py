@@ -43,6 +43,12 @@ STATES = (QUEUED, RUNNING, SUCCEEDED, FAILED)
 
 DEFAULT_LEASE = timedelta(minutes=10)
 DEFAULT_MAX_ATTEMPTS = 3
+
+# Parts of a finding that a run may leave out; stored as they are.
+ASSESSMENT_FIELDS = (
+    "assessment", "checks", "extra_findings", "checks_answered", "checks_total", "model_verdict", "verdict_note",
+    "skill", "skill_hash",
+)
 DEFAULT_RETRY_BASE = timedelta(seconds=30)
 
 
@@ -280,6 +286,7 @@ class JobQueue:
                     duration_seconds=finding.get("duration_seconds"),
                     blind=bool(finding.get("blind", False)),
                     redaction=finding.get("redaction") or {},
+                    **{key: finding.get(key) for key in ASSESSMENT_FIELDS},
                     created_at=now,
                 )
             )

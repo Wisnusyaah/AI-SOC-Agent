@@ -126,7 +126,7 @@ def test_percent_and_underscore_in_the_search_match_only_themselves(world):
 def test_agreement_matches_the_findings_summary(world):
     store, queue, view = world
     store.ingest([with_payload(det("d1"), status="closed", resolution="false_positive")])
-    triage(queue, "d1", verdict="suspicious")
+    triage(queue, "d1", verdict="true_positive")
     data = view.list()
     assert data["agreement"] == FindingReader(store.engine).summary()["agreement"]
     assert data["agreement"]["compared"] == 1
@@ -171,3 +171,44 @@ def test_an_unknown_filter_is_refused(world):
     with pytest.raises(ValueError):
         world[2].list(filter="bogus")
     assert FILTERS[:2] == ("all", "untriaged")
+
+
+ASSESSED = {
+    "assessment": {"what_happened": "a", "authorization": "b", "impact": "c", "unknowns": []},
+    "checks": [{"id": "izin", "question": "?", "mandatory": True, "status": "unknown", "answer": "", "quote": ""}],
+    "extra_findings": [{"finding": "f", "quote": "q", "verified": False}],
+    "checks_answered": 3, "checks_total": 5, "model_verdict": "benign",
+    "verdict_note": "Cek wajib belum ada buktinya: izin.", "skill": "dlp-removal", "skill_hash": "abc123def456",
+}
+
+
+def test_the_assessment_is_stored_and_read_back(world):
+    store, queue, view = world
+    store.ingest([det("d1")])
+    finding_id = triage(queue, "d1", verdict="suspicious", **ASSESSED)
+    row = view.list()["detections"][0]["finding"]
+    assert (row["percent"], row["checks_answered"], row["checks_total"]) == (60, 3, 5)
+    full = view.get("d1")["finding"]
+    for key, value in ASSESSED.items():
+        assert full[key] == value, key
+    assert full["percent"] == 60
+    brief = FindingReader(store.engine).list()[0]
+    assert brief["id"] == finding_id and brief["percent"] == 60 and brief["verdict_note"] == ASSESSED["verdict_note"]
+
+
+def test_a_finding_without_an_assessment_has_no_percentage(world):
+    store, queue, view = world
+    store.ingest([det("d1")])
+    triage(queue, "d1")
+    assert view.list()["detections"][0]["finding"]["percent"] is None
+    full = view.get("d1")["finding"]
+    assert full["percent"] is None and full["checks"] is None and full["confidence"] == "medium"
+
+
+def test_a_suspicious_verdict_is_not_compared_with_the_analyst(world):
+    store, queue, view = world
+    store.ingest([with_payload(det("d1"), status="closed", resolution="false_positive")])
+    triage(queue, "d1", verdict="suspicious")
+    data = view.list()
+    assert data["detections"][0]["finding"]["agreement"] is None
+    assert data["agreement"] == {"compared": 0, "agree": 0, "not_compared": 1}

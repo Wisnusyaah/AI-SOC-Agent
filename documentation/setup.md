@@ -19,8 +19,9 @@ Open `https://127.0.0.1:8081/setup` (the browser warns about the self-signed cer
 | Config | `/var/lib/samigpt/config.json` in the `samigpt_state` volume |
 | Certificates | `/app/certs` in the `samigpt_certs` volume |
 | Findings, jobs, detections | PostgreSQL, in the `postgres_data` volume |
+| Soul, skills and their history | `/app/agent` in the `samigpt_agent` volume |
 
-Config, certificates and data stay across `up`. `docker compose down -v` deletes the volumes, including the wizard config and the database.
+The `samigpt_agent` volume is filled from the image the first time only: a newer image does not replace skills that are already there. Config, certificates and data stay across `up`. `docker compose down -v` deletes the volumes, including the wizard config and the database.
 
 The triage worker runs inside the web container: start the poller and worker from the **Triage** page. The secret protection described below (DPAPI) is a Windows feature, so inside this Linux container secrets in `config.json` are stored as plain text. Keep the volume private.
 

@@ -101,3 +101,6 @@ images/clean.sh
 
 # Scratch for the plan executor (ledger)
 .superpowers/
+
+# Old versions of the agent's soul and skills, written by the console
+agent/history/

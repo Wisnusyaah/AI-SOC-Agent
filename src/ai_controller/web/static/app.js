@@ -32,6 +32,7 @@ class AIController {
         this.auditManager = new AuditManager(this);
         this.triageManager = new TriageManager(this);
         this.detectionsManager = new DetectionsManager(this);
+        this.agentManager = new AgentManager(this);
         this.operatorsManager = new OperatorsManager(this);
         
         this.init();
@@ -395,9 +396,14 @@ class AIController {
     }
     
     setActiveSection(section) {
-        const known = ['detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
+        const known = ['agent', 'detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
         if (!known.includes(section)) {
             console.warn('[AIController] Unknown section:', section);
+            return;
+        }
+
+        // Unsaved edits on the Agent page: ask before leaving, and stay when the answer is no.
+        if (this.activeSection === 'agent' && section !== 'agent' && this.agentManager && !this.agentManager.confirmLeave()) {
             return;
         }
 
@@ -425,6 +431,7 @@ class AIController {
         const auditContent = document.getElementById('audit-content');
         const triageContent = document.getElementById('triage-content');
         const detectionContent = document.getElementById('detection-content');
+        const agentContent = document.getElementById('agent-content');
         const operatorsContent = document.getElementById('operators-content');
 
         if (section !== 'settings') {
@@ -439,6 +446,7 @@ class AIController {
         show(auditContent, section === 'audit' ? 'flex' : 'none');
         show(triageContent, section === 'triage' ? 'flex' : 'none');
         show(detectionContent, section === 'detection' ? 'flex' : 'none');
+        show(agentContent, section === 'agent' ? 'flex' : 'none');
         show(operatorsContent, section === 'operators' ? 'flex' : 'none');
         show(mcpContent, section === 'mcp' ? 'flex' : 'none');
         show(sessionContent, 'none');
@@ -455,6 +463,8 @@ class AIController {
             if (this.triageManager) this.triageManager.load();
         } else if (section === 'detection') {
             if (this.detectionsManager) this.detectionsManager.load();
+        } else if (section === 'agent') {
+            if (this.agentManager) this.agentManager.load();
         } else if (section === 'operators') {
             if (this.operatorsManager) this.operatorsManager.load();
         } else if (section === 'cost') {

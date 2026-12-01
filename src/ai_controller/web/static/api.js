@@ -448,6 +448,96 @@ class APIClient {
         }
     }
 
+    async getAgent() {
+        try {
+            return await this.request('/api/agent');
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async saveSoul(body) {
+        try {
+            return await this.request('/api/agent/soul', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async createSkill(body) {
+        try {
+            return await this.request('/api/agent/skills', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async updateSkill(name, body) {
+        try {
+            return await this.request(`/api/agent/skills/${encodeURIComponent(name)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async deleteSkill(name, digest) {
+        try {
+            return await this.request(`/api/agent/skills/${encodeURIComponent(name)}?digest=${encodeURIComponent(digest)}`, {
+                method: 'DELETE',
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async getAgentHistory(target) {
+        try {
+            return await this.request(`/api/agent/history/${encodeURIComponent(target)}`);
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async getAgentVersion(target, version) {
+        try {
+            return await this.request(`/api/agent/history/${encodeURIComponent(target)}/${encodeURIComponent(version)}`);
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async restoreAgentVersion(target, version) {
+        try {
+            return await this.request(`/api/agent/history/${encodeURIComponent(target)}/restore`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ version }),
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async getSkillPrompt(name) {
+        try {
+            return await this.request(`/api/agent/skills/${encodeURIComponent(name)}/prompt`);
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
     async getTriageSummary() {
         try {
             return await this.request('/api/triage/summary');

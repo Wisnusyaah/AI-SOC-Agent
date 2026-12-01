@@ -18,6 +18,7 @@ Open `https://localhost:8081`. The certificate is self-signed, so the browser wa
 | Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes_detections.py`, `src/triage/detections.py`, `web/static/detections.js` |
 | Triage: poller and worker controls, pipeline, queue | `web/routes_triage.py`, `web/static/triage.js`, `src/triage/` |
 | Sessions: a chat with the AI and the Falcon read tools | `agent_executor.py`, `session_manager.py`, `web/server.py`, `web/static/sessions.js`, `terminal.js` |
+| Agent: edit soul and skills, history | `web/routes_agent.py`, `src/triage/agent_files.py`, `web/static/agent.js` |
 | AI provider, MCP | `web/routes_llm.py`, `web/routes_mcp.py`, `openwebui_mcp.py`, `web/static/settings.js` |
 | Integrations (Falcon) | `web/routes_integrations.py`, `web/static/integrations_settings.js` |
 | Cost | `usage.py`, `web/routes_usage.py`, `web/static/cost.js` |
@@ -51,6 +52,6 @@ Under `storage_dir` (default `data/ai_controller`):
 | --- | --- |
 | `sessions/` | One JSON file per chat session. See [documentation/session-chat-logs.md](../../documentation/session-chat-logs.md) |
 | `usage.jsonl`, `pricing.json` | The cost ledger and the price table |
-| `audit.jsonl` | Sign-ins |
+| `audit.jsonl` | Sign-ins and changes to the agent |
 
 Detections, jobs and findings are in the database, not here.

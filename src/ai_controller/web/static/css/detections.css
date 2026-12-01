@@ -264,3 +264,36 @@
 .det-repeat { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--color-text-muted); }
 .det-more { margin-top: 10px; }
 .det-note { margin-top: 10px; font-size: 12px; color: var(--color-text-muted); }
+
+/* Assessment: the checks and their quotes */
+.det-warning {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+}
+
+.det-checks { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.det-check { padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius); }
+.det-check-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--color-text-strong); }
+.det-check-mark { font-weight: 700; }
+.det-check-must { font-size: 11px; font-weight: 600; color: var(--color-text-muted); }
+.det-check-state { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--color-text-muted); }
+.det-check.is-counted .det-check-mark,
+.det-check.is-counted .det-check-state { color: var(--color-success-text); }
+.det-check.is-unverified .det-check-mark,
+.det-check.is-unverified .det-check-state { color: var(--color-warning-text); }
+.det-check-question { margin: 2px 0 4px; font-size: 12px; color: var(--color-text-muted); }
+.det-quote {
+    display: block;
+    margin-top: 4px;
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+    background: var(--color-sunken);
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-code);
+}

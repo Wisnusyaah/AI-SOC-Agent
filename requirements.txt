@@ -20,4 +20,7 @@ alembic>=1.13
 psycopg[binary]>=3.2
 python-dotenv>=1.0.0
 
+# Skill files (agent/skills/*.md)
+pyyaml>=6.0
+
 # Tests: pip install pytest pytest-asyncio

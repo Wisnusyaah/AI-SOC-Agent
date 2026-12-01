@@ -7,7 +7,7 @@ An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict
 ## What it does
 
 1. The poller asks Falcon for open endpoint alerts and stores them (repeats of the same incident fold into one).
-2. The worker triages each new alert with an AI model and stores a **finding**: verdict, confidence, evidence, recommendations.
+2. The worker triages each new alert with an AI model and stores a **finding**: verdict, assessment, the skill's checks with quoted evidence, a confidence percentage computed from them, and recommendations. The agent writes in Bahasa Indonesia. Its persona is in `agent/soul.md` and its checklists in `agent/skills/`.
 3. You read the alerts and the findings on the **Detection** page. The **Triage** page runs the pipeline.
 
 The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [documentation/triage.md](documentation/triage.md).
@@ -67,6 +67,7 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 | Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
 | Triage | Start and stop the poller and the worker, see the pipeline and the queue |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |
+| Agent | Edit the agent's persona and its skills (what to check for each kind of alert), with version history |
 | AI provider, MCP | Which model answers (Open WebUI, OpenAI, OpenRouter, or any OpenAI-compatible URL) and the MCP listener |
 | Integrations | The Falcon API client, with a connection test |
 | Cost | Tokens and dollars per call, session and model |
@@ -87,6 +88,9 @@ Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT u
 ## Layout
 
 ```
+agent/
+  soul.md                            persona of the agent
+  skills/*.md                        what to check for each kind of alert
 src/
   api/edr.py                         vendor-neutral EDR interface and DTOs (read-only)
   integrations/edr/falcon/           CrowdStrike Falcon client (OAuth2, alerts, hosts)
@@ -94,7 +98,7 @@ src/
   mcp/                               MCP server (four tools), HTTP listener, factory
   ai_controller/                     web UI, chat sessions, cost ledger, audit
   detections/                        detection store: ingest and dedupe
-  triage/                            job queue, poller, worker, verdict contract, findings, redaction
+  triage/                            job queue, poller, worker, skills, prompt, scoring, findings, redaction
   db/                                SQLAlchemy engine and Alembic migrations
   llm/                               LLM providers (Open WebUI, OpenAI, OpenRouter, custom)
   core/                              config, encrypted secrets, logging, TLS

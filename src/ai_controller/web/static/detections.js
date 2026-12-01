@@ -19,6 +19,21 @@ const DET_REC_LABEL = {
     tune: 'Tune detection',
     other: 'Other',
 };
+const DET_REC_LABEL_ID = {
+    investigate: 'Selidiki',
+    monitor: 'Pantau',
+    escalate: 'Eskalasi',
+    contain: 'Pertimbangkan isolasi',
+    close: 'Tutup',
+    tune: 'Sesuaikan rule',
+    other: 'Lainnya',
+};
+const DET_CHECK_STATE = {
+    counted: ['✓', 'terbukti'],
+    unverified: ['!', 'kutipan tidak ditemukan'],
+    unknown: ['–', 'tidak ada data'],
+};
+const DET_PERCENT_HELP = 'Persentase menghitung cek yang kutipan buktinya ditemukan di data. Itu bukan jaminan verdictnya benar.';
 const DET_PAGE_SIZE = 50;
 const DET_REFRESH_MS = 8000;
 const DET_SEARCH_DELAY_MS = 300;
@@ -33,6 +48,12 @@ function detWhen(iso) {
 
 function detWords(value) {
     return String(value || '').replace(/_/g, ' ');
+}
+
+/* Findings with checks carry a percentage computed from quotes; older ones only a word from the model. */
+function detConfidence(finding) {
+    if (finding.percent != null) return `Keyakinan ${finding.percent}% (${finding.checks_answered} dari ${finding.checks_total} cek)`;
+    return `${finding.confidence} confidence`;
 }
 
 class DetectionsManager {
@@ -305,7 +326,8 @@ class DetectionsManager {
             cell.append(this.node('span', waiting ? `det-flag${item.state === 'failed' ? '' : ' is-ok'}` : 'det-conf', waiting ? item.state : 'Not triaged'));
             return cell;
         }
-        cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', finding.confidence));
+        const confidence = finding.percent != null ? `${finding.percent}%` : finding.confidence;
+        cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', confidence));
         if (finding.agreement === 'differs') cell.append(this.node('span', 'det-flag', 'differs from analyst'));
         if (finding.agreement === 'agree') cell.append(this.node('span', 'det-flag is-ok', 'agrees with analyst'));
         return cell;
@@ -354,7 +376,7 @@ class DetectionsManager {
         const head = this.node('div', 'det-detail-head');
         const badges = this.node('div', 'det-detail-badges');
         badges.append(this.severityBadge(detail.severity));
-        if (detail.finding) badges.append(this.verdictBadge(detail.finding.verdict), this.node('span', 'det-conf', `${detail.finding.confidence} confidence`));
+        if (detail.finding) badges.append(this.verdictBadge(detail.finding.verdict), this.node('span', 'det-conf', detConfidence(detail.finding)));
         head.append(badges);
         head.append(this.node('h3', null, detail.description || detail.id));
         head.append(this.node('p', 'page-caption', `Host ${payload.hostname || detail.endpoint_id || '—'} · ${detWhen(detail.created_at)}`));
@@ -374,52 +396,19 @@ class DetectionsManager {
         const finding = detail.finding;
         if (!finding) {
             host.append(this.node('p', 'page-note', 'The agent has not triaged this alert yet.'));
+            // A run that used up its attempts is not retried on its own.
+            if ((detail.triage || {}).state === 'failed') host.append(this.triageAgainButton(detail, 'Retry triage'));
         } else {
-            host.append(this.privacyChips(finding));
-            host.append(this.triageAgainButton(detail));
-            host.append(this.section('Summary', this.node('p', 'det-text', finding.summary)));
-
-            const evidence = this.node('ul', 'det-list');
-            (finding.evidence || []).forEach((item) => evidence.append(this.node('li', null, item)));
-            host.append(this.section('Evidence', (finding.evidence || []).length ? evidence : this.node('p', 'page-note', 'None given.')));
-
-            const recs = this.node('div', 'det-recs');
-            (finding.recommendations || []).forEach((rec) => {
-                const row = this.node('div', 'det-rec');
-                row.append(this.node('span', `det-kind kind-${rec.kind}`, DET_REC_LABEL[rec.kind] || rec.kind));
-                row.append(this.node('span', 'det-text', rec.detail));
-                recs.append(row);
-            });
-            const recsSection = this.section('Recommended next steps', (finding.recommendations || []).length ? recs : this.node('p', 'page-note', 'No recommendations.'));
-            recsSection.append(this.node('p', 'page-note det-footnote', 'Advice for an analyst. The agent is read-only and nothing here runs automatically.'));
-            host.append(recsSection);
-
-            const calls = this.node('ol', 'det-list det-calls');
-            (finding.tool_trace || []).forEach((call) => {
-                const item = this.node('li');
-                item.append(this.node('code', null, call.name || 'tool'));
-                if (call.arguments) item.append(this.node('span', 'det-args', ` ${call.arguments}`));
-                calls.append(item);
-            });
-            host.append(this.section('What the agent looked at', (finding.tool_trace || []).length ? calls : this.node('p', 'page-note', 'No tool calls recorded.')));
-
-            const usage = finding.usage || {};
-            const tokens = usage.total_tokens != null ? `${usage.total_tokens} tokens` : null;
-            const run = [finding.model, finding.provider && `via ${finding.provider}`, finding.duration_seconds != null && `${finding.duration_seconds}s`, tokens].filter(Boolean).join(' · ');
-            host.append(this.node('p', 'page-note det-run', run || 'No run details.'));
-
-            const answer = document.createElement('details');
-            answer.className = 'det-answer';
-            answer.append(this.node('summary', null, "The model's full answer"));
-            answer.append(this.node('pre', null, finding.answer || ''));
-            host.append(answer);
+            if (finding.checks_total) this.renderAssessment(host, detail, finding);
+            else this.renderPlainFinding(host, detail, finding);
+            this.renderRun(host, finding);
         }
 
         const history = detail.history || [];
         if (history.length) {
             const list = this.node('ul', 'det-history');
             history.forEach((old) => {
-                list.append(this.node('li', null, `${DET_VERDICT_LABEL[old.verdict] || old.verdict}, ${old.confidence} confidence · ${detWhen(old.created_at)}`));
+                list.append(this.node('li', null, `${DET_VERDICT_LABEL[old.verdict] || old.verdict}, ${detConfidence(old)} · ${detWhen(old.created_at)}`));
             });
             host.append(this.section('Earlier findings', list));
         }
@@ -427,6 +416,106 @@ class DetectionsManager {
         const id = this.node('p', 'page-note det-id');
         id.append(document.createTextNode('Falcon composite ID '), this.node('code', null, detail.id));
         host.append(id);
+    }
+
+    /* A finding with checks: verdict note, assessment, each check with its quote, then advice. */
+    renderAssessment(host, detail, finding) {
+        if (finding.verdict_note) host.append(this.node('p', 'det-warning', finding.verdict_note));
+        host.append(this.node('p', 'det-note', DET_PERCENT_HELP));
+        host.append(this.triageAgainButton(detail));
+        host.append(this.section('Ringkasan', this.node('p', 'det-text', finding.summary)));
+
+        const assessment = finding.assessment || {};
+        const grid = this.node('dl', 'det-facts');
+        const add = (label, value) => {
+            grid.append(this.node('dt', null, label));
+            grid.append(this.node('dd', null, value || '—'));
+        };
+        add('Apa yang terjadi', assessment.what_happened);
+        add('Izin', assessment.authorization);
+        add('Dampak', assessment.impact);
+        add('Belum diketahui', (assessment.unknowns || []).join('; '));
+        host.append(this.section('Assessment', grid));
+
+        const checks = this.node('ul', 'det-checks');
+        (finding.checks || []).forEach((check) => {
+            const [symbol, label] = DET_CHECK_STATE[check.status] || DET_CHECK_STATE.unknown;
+            const item = this.node('li', `det-check is-${check.status}`);
+            const head = this.node('div', 'det-check-head');
+            head.append(this.node('span', 'det-check-mark', symbol), this.node('strong', null, check.id));
+            if (check.mandatory) head.append(this.node('span', 'det-check-must', 'wajib'));
+            head.append(this.node('span', 'det-check-state', label));
+            item.append(head, this.node('p', 'det-check-question', check.question));
+            if (check.answer) item.append(this.node('p', 'det-text', check.answer));
+            if (check.quote) item.append(this.node('code', 'det-quote', check.quote));
+            checks.append(item);
+        });
+        host.append(this.section('Cek', checks));
+
+        const extra = this.node('ul', 'det-checks');
+        (finding.extra_findings || []).forEach((found) => {
+            const item = this.node('li', `det-check is-${found.verified ? 'counted' : 'unverified'}`);
+            item.append(this.node('p', 'det-text', found.finding));
+            if (found.quote) item.append(this.node('code', 'det-quote', found.quote));
+            if (!found.verified) item.append(this.node('span', 'det-check-state', 'kutipan tidak ditemukan'));
+            extra.append(item);
+        });
+        if ((finding.extra_findings || []).length) host.append(this.section('Temuan lain', extra));
+
+        host.append(this.recommendations('Rekomendasi', finding, DET_REC_LABEL_ID,
+            'Belum ada rekomendasi.', 'Saran untuk analis. Agent hanya bisa membaca, tidak ada yang dijalankan otomatis.'));
+        if (finding.skill) host.append(this.node('p', 'page-note det-run', `Skill: ${finding.skill} (${finding.skill_hash || '—'})`));
+        host.append(this.privacyChips(finding));
+    }
+
+    /* A finding made before there were checks. */
+    renderPlainFinding(host, detail, finding) {
+        host.append(this.privacyChips(finding));
+        host.append(this.triageAgainButton(detail));
+        host.append(this.section('Summary', this.node('p', 'det-text', finding.summary)));
+
+        const evidence = this.node('ul', 'det-list');
+        (finding.evidence || []).forEach((item) => evidence.append(this.node('li', null, item)));
+        host.append(this.section('Evidence', (finding.evidence || []).length ? evidence : this.node('p', 'page-note', 'None given.')));
+
+        host.append(this.recommendations('Recommended next steps', finding, DET_REC_LABEL,
+            'No recommendations.', 'Advice for an analyst. The agent is read-only and nothing here runs automatically.'));
+    }
+
+    recommendations(title, finding, labels, empty, footnote) {
+        const recs = this.node('div', 'det-recs');
+        (finding.recommendations || []).forEach((rec) => {
+            const row = this.node('div', 'det-rec');
+            row.append(this.node('span', `det-kind kind-${rec.kind}`, labels[rec.kind] || rec.kind));
+            row.append(this.node('span', 'det-text', rec.detail));
+            recs.append(row);
+        });
+        const block = this.section(title, (finding.recommendations || []).length ? recs : this.node('p', 'page-note', empty));
+        block.append(this.node('p', 'page-note det-footnote', footnote));
+        return block;
+    }
+
+    /* What the agent called, which model answered, and its full answer. */
+    renderRun(host, finding) {
+        const calls = this.node('ol', 'det-list det-calls');
+        (finding.tool_trace || []).forEach((call) => {
+            const item = this.node('li');
+            item.append(this.node('code', null, call.name || 'tool'));
+            if (call.arguments) item.append(this.node('span', 'det-args', ` ${call.arguments}`));
+            calls.append(item);
+        });
+        host.append(this.section('What the agent looked at', (finding.tool_trace || []).length ? calls : this.node('p', 'page-note', 'No tool calls recorded.')));
+
+        const usage = finding.usage || {};
+        const tokens = usage.total_tokens != null ? `${usage.total_tokens} tokens` : null;
+        const run = [finding.model, finding.provider && `via ${finding.provider}`, finding.duration_seconds != null && `${finding.duration_seconds}s`, tokens].filter(Boolean).join(' · ');
+        host.append(this.node('p', 'page-note det-run', run || 'No run details.'));
+
+        const answer = document.createElement('details');
+        answer.className = 'det-answer';
+        answer.append(this.node('summary', null, "The model's full answer"));
+        answer.append(this.node('pre', null, finding.answer || ''));
+        host.append(answer);
     }
 
     /* Three separate lines, because they can disagree: Falcon says false positive while the agent says suspicious. */
@@ -451,7 +540,7 @@ class DetectionsManager {
 
         const finding = detail.finding;
         const repeats = detail.repeats && detail.repeats.count ? `repeated ${detail.repeats.count} more time(s)` : '';
-        line('Agent:', finding ? `${DET_VERDICT_LABEL[finding.verdict] || finding.verdict}, ${finding.confidence} confidence` : 'not triaged yet', repeats);
+        line('Agent:', finding ? `${DET_VERDICT_LABEL[finding.verdict] || finding.verdict}, ${detConfidence(finding)}` : 'not triaged yet', repeats);
         return list;
     }
 
@@ -493,11 +582,13 @@ class DetectionsManager {
         return chips;
     }
 
-    triageAgainButton(detail) {
-        const button = this.node('button', 'btn btn-secondary btn-sm det-again', 'Triage again');
+    triageAgainButton(detail, label = 'Triage again') {
+        const button = this.node('button', 'btn btn-secondary btn-sm det-again', label);
         button.type = 'button';
         button.addEventListener('click', async () => {
-            const question = 'Triage this alert again? It is one more AI run and uses tokens. The new finding is added next to this one.';
+            const question = detail.finding
+                ? 'Triage this alert again? It is one more AI run and uses tokens. The new finding is added next to this one.'
+                : 'Retry this alert? It goes back to the queue and is one more AI run, which uses tokens.';
             if (!window.confirm(question)) return;
             button.disabled = true;
             const result = await this.controller.api.retriageDetection(detail.id);

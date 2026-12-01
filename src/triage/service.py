@@ -70,10 +70,10 @@ def default_deps() -> Deps:
 
 
 def default_runner(server: Any):
-    from .worker import build_runner
+    from .worker import LiveRunner
 
     try:
-        return build_runner(server)
+        return LiveRunner(server)
     except Exception as exc:
         raise ServiceError(str(exc)) from exc
 

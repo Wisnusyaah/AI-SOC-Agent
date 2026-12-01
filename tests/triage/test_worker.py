@@ -12,7 +12,9 @@ from src.db.engine import session_scope
 from src.db.models import Finding
 from src.triage.queue import JobQueue
 from src.triage.runner import RunOutcome, TriageError
+from src.triage.scoring import Score
 from src.triage.verdict import Verdict
+from src.triage import worker as worker_module
 from src.triage.worker import Worker
 
 from tests.detections.test_store import det, make_store  # noqa: F401
@@ -20,7 +22,8 @@ from tests.detections.test_store import det, make_store  # noqa: F401
 
 def outcome(verdict="benign"):
     return RunOutcome(
-        verdict=Verdict(verdict, "high", "Looks fine", ["signed"], [{"kind": "close", "detail": "Nothing to do"}]),
+        verdict=Verdict(verdict, "Looks fine", recommendations=[{"kind": "close", "detail": "Nothing to do"}]),
+        score=Score(verdict, verdict, None, [], [], 4, 5, 80, "high"),
         answer="...", provider="fake", model="m1", usage={"total_tokens": 5}, tool_trace=[], tool_calls=2,
         duration_seconds=0.1,
     )
@@ -192,3 +195,55 @@ async def test_stop_lets_running_jobs_finish(setup):
     stop.set()
     await asyncio.wait_for(task, 10)
     assert worker.processed == 1
+
+
+# -- the AI settings are read again for every job --------------------------------------
+@pytest.mark.asyncio
+async def test_a_model_changed_in_settings_applies_to_the_next_job(monkeypatch):
+    built = []
+
+    class _Runner:
+        def __init__(self, model):
+            self.model = model
+
+        async def run(self, detection):
+            return self.model
+
+    settings = {"model": "old"}
+    monkeypatch.setattr(worker_module, "build_runner", lambda server: built.append(server) or _Runner(settings["model"]))
+    live = worker_module.LiveRunner("server")
+    assert await live.run({"id": "d1"}) == "old"
+    settings["model"] = "new"
+    assert await live.run({"id": "d2"}) == "new"
+    assert built == ["server"] * 3  # once to check at start, then once per job
+
+
+def test_starting_without_a_usable_provider_fails_at_once(monkeypatch):
+    def broken(server):
+        raise RuntimeError("No model is configured")
+
+    monkeypatch.setattr(worker_module, "build_runner", broken)
+    with pytest.raises(RuntimeError, match="No model is configured"):
+        worker_module.LiveRunner("server")
+
+
+@pytest.mark.asyncio
+async def test_a_provider_that_breaks_later_fails_the_job_with_the_reason(monkeypatch):
+    calls = []
+
+    def build(server):
+        calls.append(1)
+        if len(calls) > 1:
+            raise RuntimeError("No model is configured")
+        return object()
+
+    monkeypatch.setattr(worker_module, "build_runner", build)
+    with pytest.raises(TriageError, match="No usable AI provider: No model is configured"):
+        await worker_module.LiveRunner("server").run({"id": "d1"})
+
+
+def test_the_console_worker_uses_the_live_runner(monkeypatch):
+    from src.triage import service as service_module
+
+    monkeypatch.setattr(worker_module, "build_runner", lambda server: object())
+    assert isinstance(service_module.default_runner("server"), worker_module.LiveRunner)

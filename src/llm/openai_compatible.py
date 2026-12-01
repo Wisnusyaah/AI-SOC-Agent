@@ -210,8 +210,43 @@ def visible_agent_text(text: str) -> str:
 _MODEL_TOOL_RESULT_LIMIT = DEFAULT_TOOL_RESULT_CHARS
 
 
+_KEY_LIKE = re.compile(r"(?i)\bbearer\s+[^\s\)\"',]+|\bsk-[A-Za-z0-9_\-*.]{6,}")
+_MAX_GATEWAY_MESSAGE = 400
+
+
+def _gateway_message(response: Any) -> str:
+    """What the endpoint said in the body of an error answer, on one line, with anything key-shaped hidden."""
+    try:
+        raw = response.text
+    except Exception:  # a streamed body nobody read
+        return ""
+    text = raw
+    try:
+        data = json.loads(raw)
+        error = data.get("error") if isinstance(data, dict) else None
+        if isinstance(error, dict):
+            error = error.get("message")
+        found = error or (data.get("message") or data.get("detail") if isinstance(data, dict) else None)
+        if found:
+            text = found if isinstance(found, str) else json.dumps(found)
+    except (TypeError, ValueError):
+        pass
+    text = " ".join(_KEY_LIKE.sub("<hidden>", str(text)).split())
+    return text if len(text) <= _MAX_GATEWAY_MESSAGE else text[:_MAX_GATEWAY_MESSAGE] + "…"
+
+
 def llm_error_message(exc: Exception, timeout: float) -> str:
-    """httpx timeouts stringify to an empty message, which the UI then hides."""
+    """The message an analyst sees when a model call fails.
+
+    An HTTP error says what the gateway answered ("model not found" instead of only "503"). httpx timeouts
+    stringify to an empty message, which the UI then hides.
+    """
+    response = getattr(exc, "response", None)
+    if response is not None and getattr(response, "status_code", None):
+        url = getattr(getattr(exc, "request", None), "url", None)
+        base = f"HTTP {response.status_code}" + (f" from {url}" if url else "")
+        said = _gateway_message(response)
+        return f"{base}: {said}" if said else base
     name = type(exc).__name__
     detail = str(exc).strip()
     if "Timeout" in name:

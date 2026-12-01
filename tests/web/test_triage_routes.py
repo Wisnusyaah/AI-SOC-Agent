@@ -112,7 +112,7 @@ def test_a_non_blind_finding_never_reports_agreement(tmp_path):
 def test_a_blind_finding_is_compared_with_the_analyst(tmp_path):
     client = _client(tmp_path)
     _finish("a1", blind=True, verdict="benign", **FALSE_POSITIVE)
-    _finish("a2", blind=True, verdict="suspicious", **FALSE_POSITIVE)
+    _finish("a2", blind=True, verdict="true_positive", **FALSE_POSITIVE)
     by_id = {f["detection_id"]: f for f in client.get("/api/triage/findings").json()["findings"]}
     assert by_id["a1"]["agreement"] == "agree" and by_id["a2"]["agreement"] == "differs"
     detail = client.get(f"/api/triage/findings/{by_id['a2']['id']}").json()["finding"]
@@ -123,7 +123,7 @@ def test_a_blind_finding_is_compared_with_the_analyst(tmp_path):
 def test_the_summary_counts_compared_and_agreeing(tmp_path):
     client = _client(tmp_path)
     _finish("s1", blind=True, verdict="benign", **FALSE_POSITIVE)                      # agree
-    _finish("s2", blind=True, verdict="suspicious", **FALSE_POSITIVE)                  # differs
+    _finish("s2", blind=True, verdict="true_positive", **FALSE_POSITIVE)               # differs
     _finish("s3", blind=True, verdict="inconclusive", **FALSE_POSITIVE)                # not counted
     _finish("s4", blind=False, verdict="benign", **FALSE_POSITIVE)                     # not blind: not counted
     _finish("s5", blind=True, verdict="benign", status="new")                          # no analyst outcome
@@ -163,6 +163,6 @@ def test_the_agreement_counts_each_alert_once_by_its_latest_blind_finding(tmp_pa
     queue = get_queue()
     assert queue.requeue("r1")                                           # ...then the same alert is triaged again
     job = queue.claim("w2", limit=1)[0]
-    queue.complete(job["job_id"], "w2", {**FINDING, "verdict": "suspicious", "blind": True})  # and now differs
+    queue.complete(job["job_id"], "w2", {**FINDING, "verdict": "true_positive", "blind": True})  # and now differs
     agreement = client.get("/api/triage/summary").json()["findings"]["agreement"]
     assert agreement == {"compared": 2, "agree": 1, "not_compared": 0}   # 2 alerts, not 3 findings

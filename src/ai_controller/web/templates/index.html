@@ -37,7 +37,8 @@
         <link rel="stylesheet" href="/static/css/cost.css?v=3">
         <link rel="stylesheet" href="/static/css/pages.css?v=4">
         <link rel="stylesheet" href="/static/css/triage.css?v=6">
-        <link rel="stylesheet" href="/static/css/detections.css?v=1">
+        <link rel="stylesheet" href="/static/css/detections.css?v=2">
+        <link rel="stylesheet" href="/static/css/agent.css?v=1">
     </head>
 <body>
     <div class="container">
@@ -88,6 +89,9 @@
                     </div>
                     <button type="button" id="nav-llm" class="nav-item" data-nav="settings" data-settings-page="llm">
                         <span class="nav-label">AI Provider</span>
+                    </button>
+                    <button type="button" id="nav-agent" class="nav-item" data-nav="agent">
+                        <span class="nav-label">Agent</span>
                     </button>
                     <button type="button" id="nav-mcp" class="nav-item" data-nav="mcp">
                         <span class="nav-label">MCP Server</span>
@@ -308,6 +312,40 @@
                                 <input id="triage-filter" class="page-filter" type="search" placeholder="Filter this list" aria-label="Filter this list">
                             </div>
                             <div id="triage-table" class="triage-list"></div>
+                        </div>
+                    </div>
+                    <div id="agent-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Agent</h2>
+                                <p id="agent-caption" class="page-caption">Persona dan daftar cek yang dipakai agent. Perubahan berlaku di triase berikutnya. Aturan tetap (hanya baca, arti verdict, format) tidak bisa diubah di sini.</p>
+                            </div>
+                        </div>
+                        <div class="page-body" id="agent-body">
+                            <p id="agent-status" class="page-status" role="status" hidden></p>
+                            <div class="agent-tabs" role="group" aria-label="Bagian agent">
+                                <button type="button" id="agent-tab-skills" class="btn btn-sm btn-primary">Skills</button>
+                                <button type="button" id="agent-tab-soul" class="btn btn-sm btn-secondary">Soul</button>
+                            </div>
+                            <div id="agent-pane-skills" class="agent-split">
+                                <div id="agent-skill-list" class="agent-list"></div>
+                                <div class="agent-main">
+                                    <div id="agent-skill-form" class="agent-form"></div>
+                                </div>
+                            </div>
+                            <div id="agent-pane-soul" class="agent-main" hidden>
+                                <label class="agent-field">
+                                    <span class="agent-label">soul.md</span>
+                                    <textarea id="agent-soul-text" class="agent-input" rows="16" maxlength="8000"></textarea>
+                                    <span class="agent-hint">Gaya bahasa dan cara menjelaskan. Maksimal 8.000 karakter.</span>
+                                </label>
+                                <div class="agent-actions">
+                                    <button type="button" id="agent-soul-save" class="btn btn-primary btn-sm">Simpan</button>
+                                    <button type="button" id="agent-soul-history" class="btn btn-secondary btn-sm">Riwayat</button>
+                                </div>
+                            </div>
+                            <div id="agent-history" class="agent-panel agent-main" hidden></div>
+                            <div id="agent-prompt" class="agent-panel agent-main" hidden></div>
                         </div>
                     </div>
                     <div id="audit-content" class="page-content" style="display: none;">
@@ -776,7 +814,7 @@
     <script src="/static/toast.js?v=1"></script>
     
     <!-- API client (no dependencies) -->
-    <script src="/static/api.js?v=25"></script>
+    <script src="/static/api.js?v=26"></script>
     
     <!-- Component modules (depend on utils) -->
     <script src="/static/websocket.js?v=2"></script>
@@ -785,16 +823,17 @@
     <script src="/static/modals.js?v=8"></script>
     <script src="/static/cost.js?v=2"></script>
     <script src="/static/reports.js?v=3"></script>
-    <script src="/static/audit.js?v=1"></script>
+    <script src="/static/audit.js?v=2"></script>
     <script src="/static/triage.js?v=9"></script>
-    <script src="/static/detections.js?v=2"></script>
+    <script src="/static/detections.js?v=4"></script>
+    <script src="/static/agent.js?v=1"></script>
     <script src="/static/operators.js?v=1"></script>
     
     <!-- Main application (depends on all modules) -->
     <script src="/static/settings.js?v=7"></script>
     <script src="/static/integrations_settings.js?v=9"></script>
     <script src="/static/theme.js?v=1"></script>
-    <script src="/static/app.js?v=30"></script>
+    <script src="/static/app.js?v=31"></script>
 </body>
 </html>
 

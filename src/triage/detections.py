@@ -17,7 +17,7 @@ from ..db.migrate import ensure_schema
 from ..db.models import Detection, Finding, Job
 from ..detections.store import DUPLICATE, DetectionStore
 from .agreement import agreement, analyst_label
-from .findings import FindingReader, blind_agreement
+from .findings import FindingReader, blind_agreement, percent_of
 from .verdict import VERDICTS
 
 FILTERS: Tuple[str, ...] = ("all", "untriaged") + tuple(VERDICTS)
@@ -48,6 +48,8 @@ class DetectionView:
             Finding.verdict.label("verdict"),
             Finding.confidence.label("confidence"),
             Finding.blind.label("blind"),
+            Finding.checks_answered.label("checks_answered"),
+            Finding.checks_total.label("checks_total"),
             sa.func.row_number()
             .over(partition_by=Finding.detection_id, order_by=(Finding.created_at.desc(), Finding.id.desc()))
             .label("rn"),
@@ -88,6 +90,8 @@ class DetectionView:
                 latest.c.verdict,
                 latest.c.confidence,
                 latest.c.blind,
+                latest.c.checks_answered,
+                latest.c.checks_total,
             )
             .select_from(joined)
             .where(*where)
@@ -117,7 +121,7 @@ class DetectionView:
         }
 
     @staticmethod
-    def _row(detection: Detection, finding_id, verdict, confidence, blind) -> Dict[str, Any]:
+    def _row(detection: Detection, finding_id, verdict, confidence, blind, answered, checks) -> Dict[str, Any]:
         payload = detection.payload or {}
         status, resolution = payload.get("status"), payload.get("resolution")
         finding = None
@@ -126,6 +130,9 @@ class DetectionView:
                 "id": finding_id,
                 "verdict": verdict,
                 "confidence": confidence,
+                "percent": percent_of(answered, checks),
+                "checks_answered": answered,
+                "checks_total": checks,
                 "blind": bool(blind),
                 # Only a blind verdict says anything about the model's own judgement.
                 "agreement": agreement(verdict, analyst_label(status, resolution)) if blind else None,

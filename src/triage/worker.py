@@ -92,8 +92,9 @@ class Worker:
             return False
         self.processed += 1
         logger.info(
-            "Job %s: %s (%s confidence) in %.1fs, %s tool call(s)",
-            job_id, outcome.verdict.verdict, outcome.verdict.confidence, outcome.duration_seconds, outcome.tool_calls,
+            "Job %s: %s (%s%% of %s checks, skill %s) in %.1fs, %s tool call(s)",
+            job_id, outcome.score.verdict, outcome.score.percent, outcome.score.total, outcome.skill,
+            outcome.duration_seconds, outcome.tool_calls,
         )
         return True
 
@@ -175,7 +176,6 @@ def build_runner(server: Any) -> TriageRunner:
     return TriageRunner(
         provider,
         MCPToolClient(server=server),
-        system_prompt=llm_cfg.get("system_prompt"),
         max_tool_iterations=general.get("max_tool_iterations")
         or llm_cfg.get("max_tool_iterations", DEFAULT_MAX_TOOL_ITERATIONS),
         tool_result_chars=general.get("tool_result_chars", DEFAULT_TOOL_RESULT_CHARS),
@@ -185,6 +185,25 @@ def build_runner(server: Any) -> TriageRunner:
         hide_analyst_decisions=os.getenv("SAMIGPT_TRIAGE_SHOW_ANALYST") != "1",
         mask_emails=os.getenv("SAMIGPT_TRIAGE_MASK_EMAILS") != "0",
     )
+
+
+class LiveRunner:
+    """A runner that reads the AI settings again for every job.
+
+    A model or provider changed in Settings applies to the next alert, without stopping the worker. Building one
+    at start keeps the old behaviour of refusing to start when no provider is usable.
+    """
+
+    def __init__(self, server: Any) -> None:
+        self.server = server
+        build_runner(server)
+
+    async def run(self, detection: Dict[str, Any]) -> RunOutcome:
+        try:
+            runner = await asyncio.to_thread(build_runner, self.server)
+        except Exception as exc:
+            raise TriageError(f"No usable AI provider: {exc}") from exc
+        return await runner.run(detection)
 
 
 async def serve(
@@ -242,7 +261,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Falcon is not configured (check the edr block in config.json). Nothing to triage.", file=sys.stderr)
         return 2
     try:
-        runner = build_runner(server)
+        runner = LiveRunner(server)
     except Exception as exc:
         print(f"No usable LLM provider: {exc}", file=sys.stderr)
         return 2
