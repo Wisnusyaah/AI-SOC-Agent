@@ -190,7 +190,7 @@ def test_the_falcon_card_has_a_configure_form():
     api = (WEB / "static" / "api.js").read_text(encoding="utf-8")
     for marker in ('id="integration-configure-edr"', 'id="edr-form"', 'id="edr-client-id"', 'id="edr-client-secret"', 'id="edr-cloud"', 'id="edr-save"'):
         assert marker in index, marker
-    assert "integration.id === 'edr' ? 'edr' : ''" in script
+    assert "['edr', 'intel'].includes(integration.id)" in script
     form_code = script[script.index("    bindEdrForm()") : script.index("    renderResult(")]
     assert "innerHTML" not in form_code  # what the server returns is shown as text only
     assert "async getEdrConfig(" in api and "async saveEdrConfig(" in api and "method: 'PUT'" in api

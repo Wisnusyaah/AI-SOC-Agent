@@ -575,6 +575,27 @@ class APIClient {
         }
     }
 
+    async getIntelConfig() {
+        try {
+            return await this.request('/api/integrations/intel/config');
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    /* Saves the threat-intel keys. Resolves to { success, config } or { success: false, error }. */
+    async saveIntelConfig(values) {
+        try {
+            return await this.request('/api/integrations/intel/config', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(values),
+            });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
     /* Queue a finished alert for triage again. Resolves to { success, job_id } or { success: false, error }. */
     async retriageDetection(detectionId) {
         try {

@@ -7,6 +7,8 @@ the LLM provider and the MCP tool gateway that agents talk to.
 from __future__ import annotations
 
 import asyncio
+import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Dict, List
 from urllib.parse import urlparse
@@ -15,9 +17,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from ...core.config_storage import get_section, load_raw_config
+from ...core.config_storage import get_section, load_raw_config, update_raw_section
 from ...core.logging import get_logger
-from ...core.secrets import mask_secret
+from ...core.secrets import is_masked_secret, mask_secret
+from ...integrations.intel.service import get_intel_service
 from ...llm.registry import create_provider
 from ...mcp.supervisor import get_supervisor
 
@@ -89,6 +92,19 @@ def _cards() -> List[IntegrationCard]:
             mode,
             _host(edr.get("base_url")),
             _is_configured(edr.get("base_url"), edr.get("api_key"), secret),
+        )
+    )
+
+    intel = raw.get("intel") if isinstance(raw.get("intel"), dict) else {}
+    named = [name for name, section in (("VirusTotal", "virustotal"), ("abuse.ch", "abusech")) if _intel_key(intel, section)]
+    cards.append(
+        IntegrationCard(
+            "intel",
+            "Threat intel (file hashes)",
+            "Threat intelligence",
+            "Looks up the SHA256 of an alert's files before the agent judges it. Only the hash is sent.",
+            ", ".join(named) if named else "No key set",
+            bool(named) and intel.get("enabled", True) is not False,
         )
     )
 
@@ -190,12 +206,41 @@ def _test_falcon(edr: Dict[str, Any]) -> Dict[str, Any]:
     return _result(True, f"Authenticated to Falcon at {_host(http.base_url)}.")
 
 
+EICAR_SHA256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"  # the harmless antivirus test file
+
+
+def _intel_key(section: Dict[str, Any], name: str) -> str:
+    part = section.get(name)
+    return str(part.get("api_key") or "").strip() if isinstance(part, dict) else ""
+
+
+def _test_intel() -> Dict[str, Any]:
+    """Ask each source about the EICAR test file's hash, past the cache. Public and harmless: it only checks the keys."""
+    service = get_intel_service()
+    if service is None:
+        raise HTTPException(status_code=400, detail="No threat-intel key is set.")
+    sources = list(service.sources)
+    with ThreadPoolExecutor(max_workers=max(1, len(sources))) as pool:
+        results = list(pool.map(lambda source: source.check(EICAR_SHA256, 15.0), sources))
+    parts = [
+        f"{r.source}: {r.status}" + (f" ({r.summary})" if r.status in ("error", "skipped") else "") for r in results
+    ]
+    failed = any(r.status == "error" for r in results)
+    asked = any(r.status != "skipped" for r in results)
+    ok = asked and not failed
+    message = ("Keys work. " if ok else "Test failed. " if failed else "Nothing was asked. ") + "; ".join(parts) + "."
+    return _result(ok, message, details={r.source: r.status for r in results})
+
+
 async def _test_integration(card_id: str) -> Dict[str, Any]:
     raw = load_raw_config()
 
     if card_id == "edr":
         edr = raw.get("edr") if isinstance(raw.get("edr"), dict) else {}
         return await asyncio.to_thread(_test_falcon, edr)
+
+    if card_id == "intel":
+        return await asyncio.to_thread(_test_intel)
 
     if card_id == "llm":
         llm = get_section("llm", {})
@@ -308,6 +353,83 @@ async def save_edr_config(body: EdrConfigBody):
     except Exception as exc:  # saved, but the credentials did not work: say so plainly
         test = _result(False, f"Saved, but the connection test failed: {exc}")
     return {"success": True, "config": _edr_form(), "test": test}
+
+
+# -- Threat-intel keys form ---------------------------------------------------------
+MAX_KEY_CHARS = 200
+MAX_PER_MINUTE = 1000
+_KEY_SHAPE = re.compile(r"^[A-Za-z0-9._\-]{1,%d}$" % MAX_KEY_CHARS)
+
+
+class IntelConfigBody(BaseModel):
+    enabled: bool = True
+    virustotal_key: str = ""
+    abusech_key: str = ""
+    vt_requests_per_minute: int = 4
+    clear_virustotal: bool = False
+    clear_abusech: bool = False
+
+
+def _intel_form() -> Dict[str, Any]:
+    """What the form shows. Keys come back masked, never in full."""
+    from ...core import protected
+
+    section = get_section("intel", {})
+    try:
+        per_minute = int(section.get("vt_requests_per_minute", 4))
+    except (TypeError, ValueError):
+        per_minute = 4
+    virustotal, abusech = _intel_key(section, "virustotal"), _intel_key(section, "abusech")
+    return {
+        "storage": protected.describe(),
+        "enabled": section.get("enabled", True) is not False,
+        "virustotal_key": mask_secret(virustotal),
+        "abusech_key": mask_secret(abusech),
+        "virustotal_set": bool(virustotal),
+        "abusech_set": bool(abusech),
+        "vt_requests_per_minute": per_minute,
+    }
+
+
+@router.get("/intel/config")
+async def get_intel_config():
+    return {"success": True, "config": _intel_form()}
+
+
+@router.put("/intel/config")
+async def save_intel_config(body: IntelConfigBody):
+    """Save the threat-intel keys. A masked or blank key keeps the saved one; clearing one is explicit."""
+    existing = get_section("intel", {})
+    errors: Dict[str, str] = {}
+    section: Dict[str, Any] = dict(existing)
+    section["enabled"] = body.enabled
+    for name, field, given, clear in (
+        ("virustotal", "virustotal_key", body.virustotal_key, body.clear_virustotal),
+        ("abusech", "abusech_key", body.abusech_key, body.clear_abusech),
+    ):
+        text = (given or "").strip()
+        if clear:
+            key = ""
+        elif not text or is_masked_secret(text):
+            key = _intel_key(existing, name)
+        elif _KEY_SHAPE.match(text):
+            key = text
+        else:
+            errors[field] = f"The key must be 1 to {MAX_KEY_CHARS} letters, digits, dots, dashes or underscores, with no spaces."
+            continue
+        previous = existing.get(name) if isinstance(existing.get(name), dict) else {}
+        section[name] = {**previous, "api_key": key}
+    if not 0 <= body.vt_requests_per_minute <= MAX_PER_MINUTE:
+        errors["vt_requests_per_minute"] = f"Use a number from 0 (no limit) to {MAX_PER_MINUTE}."
+    if errors:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "errors": errors, "detail": " ".join(errors.values())},
+        )
+    section["vt_requests_per_minute"] = body.vt_requests_per_minute
+    await asyncio.to_thread(update_raw_section, "intel", section)
+    logger.info("Integration settings: threat-intel keys saved")  # the next triage job reads them; no restart
+    return {"success": True, "config": _intel_form()}
 
 
 @router.get("")

@@ -148,6 +148,7 @@ class FindingReader:
                 extra_findings=finding.extra_findings,
                 skill=finding.skill,
                 skill_hash=finding.skill_hash,
+                intel=finding.intel,
             )
         return data
 

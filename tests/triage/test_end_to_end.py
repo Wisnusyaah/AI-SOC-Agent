@@ -221,3 +221,69 @@ async def test_the_model_never_sees_analyst_fields_or_addresses(falcon, tmp_path
     # the same in the prompt and in the tool results of this job.
     assert outcome.finding()["blind"] is True and outcome.redaction["emails_masked"] == 1
     assert "<email-1>" in model.prompt and "<email-1>" in results
+
+
+# -- intel ---------------------------------------------------------------------------
+class PromptKeeper(ScriptedModel):
+    def __init__(self):
+        super().__init__()
+        self.prompt = ""
+
+    async def complete(self, prompt, **kwargs):
+        self.prompt = prompt
+        return await super().complete(prompt, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_the_pipeline_looks_up_the_alert_hash_and_stores_it(falcon, make_store, caplog):  # noqa: F811
+    from src.integrations.intel.malwarebazaar import MalwareBazaar
+    from src.integrations.intel.service import IntelCache, IntelService
+    from src.integrations.intel.threatfox import ThreatFox
+    from src.integrations.intel.virustotal import VirusTotal
+    from src.triage.findings import FindingReader
+    from tests.integrations.intel.fakes import FakeHttp, FakeResponse
+
+    process, parent = "ab" * 32, "cd" * 32
+    falcon.routes[("POST", "/alerts/entities/alerts/v2")] = _Response(200, {"resources": [{
+        **ALERT, "sha256": process, "parent_details": {"sha256": parent, "filename": "zsh"}}]})
+    vt_hit = {"data": {"attributes": {"last_analysis_stats": {"malicious": 3, "suspicious": 0, "harmless": 60, "undetected": 7}}}}
+    mb_http = FakeHttp(*[FakeResponse(200, {"query_status": "hash_not_found"})] * 2)
+    tf_http = FakeHttp(*[FakeResponse(200, {"query_status": "no_result"})] * 2)
+    vt_http = FakeHttp(*[FakeResponse(200, vt_hit)] * 2)
+
+    store = make_store()
+    service = IntelService(
+        [VirusTotal("vt-secret-key", http=vt_http), MalwareBazaar("abusech-secret-key", http=mb_http),
+         ThreatFox("abusech-secret-key", http=tf_http)],
+        IntelCache(store.engine),
+    )
+    model = PromptKeeper()
+    edr = FalconEDRClient(FalconHttpClient("https://api.crowdstrike.com", "cid", "sec"))
+    queue = JobQueue(store.engine, retry_base=timedelta(seconds=0))
+    poller = Poller(edr, store, queue, hours_back=24 * 365)
+    runner = TriageRunner(model, MCPToolClient(server=SamiGPTMCPServer(edr_client=edr)), intel=service)
+    worker = Worker(queue, runner, concurrency=1, idle_interval=0.02)
+    try:
+        await asyncio.to_thread(poller.poll_once)
+        await asyncio.wait_for(worker.run(asyncio.Event(), drain=True), 30)
+    finally:
+        poller.close()
+
+    assert "<intel_data>" in model.prompt and process in model.prompt and "3 malicious, 0 suspicious of 70 engines" in model.prompt
+    with session_scope(store.engine) as session:
+        finding = session.scalars(sa.select(Finding)).one()
+        assert [item["sha256"] for item in finding.intel] == [process, parent]
+        assert {r["source"]: r["status"] for r in finding.intel[0]["results"]} == {
+            "VirusTotal": "found", "MalwareBazaar": "not_found", "ThreatFox": "not_found"}
+
+    # Only the hash went out: nothing about the host, the user, the file path or the command line.
+    for http in (vt_http, mb_http, tf_http):
+        sent = repr([(method, url, {k: v for k, v in kw.items() if k != "headers"}) for method, url, kw in http.calls])
+        assert process in sent
+        for private in ("FIN-WS-042", "dev-001", "jdoe", "powershell", "System32", "AAAA"):
+            assert private not in sent, private
+
+    # No key in the stored finding, in what the API serves, or in the logs.
+    served = repr(FindingReader(store.engine).get(finding.id))
+    for secret in ("vt-secret-key", "abusech-secret-key"):
+        assert secret not in served and secret not in caplog.text and secret not in repr(finding.answer)

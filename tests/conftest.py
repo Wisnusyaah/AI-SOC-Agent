@@ -13,6 +13,7 @@ def _isolated_database(tmp_path, monkeypatch):
     from src.db.engine import reset_engine
     from src.db.migrate import forget_migrations
     from src.detections.store import reset_store
+    from src.integrations.intel.service import reset_intel_service
     from src.triage.queue import reset_queue
     from src.triage.service import reset_service
 
@@ -25,9 +26,11 @@ def _isolated_database(tmp_path, monkeypatch):
     reset_store()
     reset_queue()
     reset_service()
+    reset_intel_service()
     yield
     reset_engine()
     forget_migrations()
     reset_store()
     reset_queue()
     reset_service()
+    reset_intel_service()

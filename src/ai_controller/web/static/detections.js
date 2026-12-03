@@ -451,6 +451,7 @@ class DetectionsManager {
             checks.append(item);
         });
         host.append(this.section('Cek', checks));
+        this.renderIntel(host, finding);
 
         const extra = this.node('ul', 'det-checks');
         (finding.extra_findings || []).forEach((found) => {
@@ -466,6 +467,29 @@ class DetectionsManager {
             'Belum ada rekomendasi.', 'Saran untuk analis. Agent hanya bisa membaca, tidak ada yang dijalankan otomatis.'));
         if (finding.skill) host.append(this.node('p', 'page-note det-run', `Skill: ${finding.skill} (${finding.skill_hash || '—'})`));
         host.append(this.privacyChips(finding));
+    }
+
+    /* What the intel sources said about the file hashes, as the model was shown it. Text only. */
+    renderIntel(host, finding) {
+        const items = finding.intel;
+        if (!Array.isArray(items) || !items.length) return;
+        const list = this.node('ul', 'det-checks');
+        items.forEach((item) => {
+            const row = this.node('li', 'det-check');
+            if (item.error) {
+                row.append(this.node('p', 'det-text', 'Intel tidak tersedia'));
+                list.append(row);
+                return;
+            }
+            const head = this.node('div', 'det-check-head');
+            head.append(this.node('strong', null, item.role || 'hash'), this.node('code', 'det-quote', `${String(item.sha256 || '').slice(0, 12)}…`));
+            row.append(head);
+            (item.results || []).forEach((result) => {
+                row.append(this.node('p', 'det-text', `${result.source}: ${result.status}, ${result.summary}`));
+            });
+            list.append(row);
+        });
+        host.append(this.section('Intel hash', list));
     }
 
     /* A finding made before there were checks. */

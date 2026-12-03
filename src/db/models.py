@@ -124,12 +124,28 @@ class Finding(Base):
     verdict_note: Mapped[Optional[str]] = mapped_column(sa.Text)
     skill: Mapped[Optional[str]] = mapped_column(sa.String(64))
     skill_hash: Mapped[Optional[str]] = mapped_column(sa.String(16))
+    # What the intel sources said about the file hashes of the alert, as the model was shown it. None means the
+    # lookup did not run (no keys, or switched off).
+    intel: Mapped[Any] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
 
     __table_args__ = (
         sa.Index("ix_findings_detection", "detection_id"),
         sa.Index("ix_findings_verdict", "verdict", "created_at"),
     )
+
+
+class IntelLookup(Base):
+    """One cached answer of one intel source about one file hash. Only answers are kept, never errors."""
+
+    __tablename__ = "intel_lookups"
+
+    sha256: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(sa.String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(sa.String(16), nullable=False)  # found, clean, not_found
+    summary: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    data: Mapped[Any] = mapped_column(JSONType, nullable=False, default=dict)
+    checked_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
 
 
 class Recommendation(Base):

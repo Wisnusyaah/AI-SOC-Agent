@@ -16,6 +16,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from ..core.logging import get_logger
 from .guard import TRIAGE_TOOLS, GuardedToolClient
+from .intel import enrich, with_intel_check
 from .prompt import alert_for_prompt, build_prompt, build_system_prompt, output_instructions
 from .redact import Redactor
 from .scoring import Score, score
@@ -62,6 +63,7 @@ class RunOutcome:
     redaction: Dict[str, Any] = field(default_factory=dict)  # emails_masked, fields_hidden, blocked_tools
     skill: str = ""
     skill_hash: str = ""
+    intel: Optional[List[Dict[str, Any]]] = None  # what the intel sources said, as the model was shown it; None = no lookup
 
     def finding(self) -> Dict[str, Any]:
         return {
@@ -78,6 +80,7 @@ class RunOutcome:
             "verdict_note": self.score.note,
             "skill": self.skill,
             "skill_hash": self.skill_hash,
+            "intel": self.intel,
             "tool_trace": self.tool_trace,
             "provider": self.provider,
             "model": self.model,
@@ -124,6 +127,7 @@ class TriageRunner:
         allowed_tools: FrozenSet[str] = TRIAGE_TOOLS,
         hide_analyst_decisions: bool = True,
         mask_emails: bool = True,
+        intel: Any = None,
     ) -> None:
         self.provider = provider
         self.mcp_client = mcp_client
@@ -131,6 +135,7 @@ class TriageRunner:
         self.allowed_tools = allowed_tools
         self.hide_analyst_decisions = hide_analyst_decisions
         self.mask_emails = mask_emails
+        self.intel = intel  # an IntelService, or None when enrichment is off
         self.max_tool_iterations = max_tool_iterations
         self.tool_result_chars = max(int(tool_result_chars), MIN_TOOL_RESULT_CHARS)
         self.trace_chars = trace_chars
@@ -195,8 +200,11 @@ class TriageRunner:
                     host_text = text
 
         skill = select_skill(skills, alert)
+        # Plain code, before the model: it gets no tool for this, so an alert cannot make it send anything out.
+        enrichment = await enrich(self.intel, alert, detection)
+        skill = with_intel_check(skill, enrichment.hit)
         system_prompt = build_system_prompt(soul, skill)
-        prompt = redactor.text(build_prompt(detection, detail_text, host_text))
+        prompt = redactor.text(build_prompt(detection, detail_text, host_text, enrichment.block))
         result = await self.provider.complete(prompt, **self._options(system_prompt, client))
         if not result.success:
             raise TriageError(f"LLM run failed: {result.error or 'unknown error'}")
@@ -231,6 +239,8 @@ class TriageRunner:
 
         # Quotes are looked up in what the model was given: the stored alert fields and every tool result.
         seen = [redactor.text(alert_for_prompt(detection)), *client.seen] if client is not None else []
+        if enrichment.seen:
+            seen.append(redactor.text(enrichment.seen))
         return RunOutcome(
             verdict=verdict,
             score=score(verdict.verdict, verdict.checks, verdict.extra_findings, skill, seen),
@@ -246,4 +256,5 @@ class TriageRunner:
             redaction={**redactor.report(), "blocked_tools": list(client.blocked) if client is not None else []},
             skill=skill.name,
             skill_hash=skill.digest,
+            intel=enrichment.record,
         )

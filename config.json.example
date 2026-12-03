@@ -27,6 +27,13 @@
     "trace_chars": 6000,
     "request_timeout_seconds": 180
   },
+  "intel": {
+    "_comment": "Optional file-hash lookups for the triage (see README, IOC enrichment). Only the SHA256 is sent. With both keys empty the step is skipped. abusech is one key for MalwareBazaar and ThreatFox (https://auth.abuse.ch/). vt_requests_per_minute 0 means no limit (licensed key).",
+    "enabled": true,
+    "virustotal": { "api_key": "" },
+    "abusech": { "api_key": "" },
+    "vt_requests_per_minute": 4
+  },
   "llm": {
     "_comment": "LLM backend used by the web UI for freeform prompts. provider: openai | openrouter | openwebui | custom. Map OPENWEBUI_URL\u2192base_url, OPENWEBUI_KEY\u2192api_key, OPENWEBUI_MODEL\u2192model.",
     "provider": "openwebui",

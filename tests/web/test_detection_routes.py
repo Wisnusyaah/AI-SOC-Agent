@@ -16,7 +16,11 @@ FINDING = {
 }
 
 
-def _seed():
+INTEL = [{"sha256": "ab" * 32, "role": "process bundle.exe",
+          "results": [{"source": "VirusTotal", "status": "found", "summary": "3 malicious, 0 suspicious of 70 engines"}]}]
+
+
+def _seed(**finding):
     """d1 triaged, d2 waiting, d1b a repeat of d1."""
     store, queue = get_store(), get_queue()
     store.ingest([
@@ -26,7 +30,7 @@ def _seed():
     ])
     queue.enqueue_new()
     job = next(j for j in queue.claim("w1", limit=5) if j["detection_id"] == "cid:ind:aid:1001")
-    queue.complete(job["job_id"], "w1", FINDING, [{"kind": "investigate", "detail": "Decode it"}])
+    queue.complete(job["job_id"], "w1", {**FINDING, **finding}, [{"kind": "investigate", "detail": "Decode it"}])
     return job["job_id"]
 
 
@@ -88,3 +92,15 @@ def test_a_detection_id_with_slashes_works(tmp_path):
     get_store().ingest([det("tenant/ind:aid:7")])
     response = client.get("/api/detections/tenant/ind:aid:7")
     assert response.status_code == 200 and response.json()["detection"]["id"] == "tenant/ind:aid:7"
+
+
+def test_the_detail_finding_carries_the_intel_the_model_was_shown(tmp_path):
+    client = _client(tmp_path)
+    _seed(intel=INTEL)
+    assert client.get("/api/detections/cid:ind:aid:1001").json()["detection"]["finding"]["intel"] == INTEL
+
+
+def test_a_finding_without_a_lookup_has_no_intel(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    assert client.get("/api/detections/cid:ind:aid:1001").json()["detection"]["finding"]["intel"] is None

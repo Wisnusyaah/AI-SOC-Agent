@@ -85,6 +85,16 @@ Several workers can share one PostgreSQL. Results are on the **Detection** page,
 
 Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
 
+### IOC enrichment (file hashes)
+
+Before the model runs, the worker can look up the SHA256 of the alert's process, parent and grandparent in VirusTotal, MalwareBazaar and ThreatFox, and show the answers to the model as untrusted data. Add the keys on the **Integrations** page (card "Threat intel (file hashes)", Configure; "Test connection" asks each source about the harmless EICAR test hash), or in the `intel` section of `config.json` (see `config.json.example`): `virustotal.api_key`, and `abusech.api_key` (one key from <https://auth.abuse.ch/> for both abuse.ch sources). Keys are sealed like the Falcon secret and shown masked. The worker reads them again for every alert, so a change needs no restart. With no key the step is skipped and triage works as before.
+
+- Only the hash is sent: no host name, path, user, command line or file. Nothing is uploaded.
+- "Not found" and "clean" are not proof that a file is legitimate or allowed; the agent is told so.
+- Answers are cached (a hit or clean report 7 days, "not found" 1 day), the whole step has a 25 second limit, and a failing source never fails a triage.
+- VirusTotal's free key allows 4 requests a minute (`vt_requests_per_minute`), about 500 a day, and its terms exclude commercial use and business workflows. A company SOC needs a licensed key; set `vt_requests_per_minute` to match it (`0` = no limit).
+- What the model was shown is stored with the finding and listed on the Detection page.
+
 ## Layout
 
 ```

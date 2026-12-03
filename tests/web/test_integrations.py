@@ -71,14 +71,14 @@ def _client(tmp_path, monkeypatch, edr=None):
     return client
 
 
-def test_lists_only_falcon_llm_and_mcp_without_secrets(tmp_path, monkeypatch):
+def test_lists_falcon_intel_llm_and_mcp_without_secrets(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch, edr=FALCON)
 
     response = client.get("/api/integrations")
     assert response.status_code == 200, response.text
     body = response.json()
     ids = {item["id"] for item in body["integrations"]}
-    assert ids == {"edr", "llm", "mcp"}
+    assert ids == {"edr", "intel", "llm", "mcp"}
     falcon = next(item for item in body["integrations"] if item["id"] == "edr")
     assert falcon["name"] == "CrowdStrike Falcon"
     assert falcon["configured"] is True

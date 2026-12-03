@@ -138,8 +138,8 @@ class IntegrationsSettingsManager {
             }
             actions.appendChild(button);
 
-            // Only Falcon has a form here. The AI provider is set under AI Provider, the MCP server under MCP Server.
-            const configureTarget = integration.id === 'edr' ? 'edr' : '';
+            // Falcon and the threat-intel keys have a form here. The AI provider is set under AI Provider, the MCP server under MCP Server.
+            const configureTarget = ['edr', 'intel'].includes(integration.id) ? integration.id : '';
             if (configureTarget) {
                 const configure = document.createElement('button');
                 configure.type = 'button';
@@ -155,20 +155,21 @@ class IntegrationsSettingsManager {
         });
     }
 
-    // -- configure panels (only Falcon has one) ----------------------------
+    // -- configure panels (Falcon and threat intel) ----------------------------
     openConfigure(id) {
         const page = document.getElementById('settings-integrations-content');
         const windowEl = document.getElementById('integration-configure');
         if (!page || !windowEl) return;
         page.classList.add('is-configuring');
         windowEl.hidden = false;
-        ['edr'].forEach((key) => {
+        ['edr', 'intel'].forEach((key) => {
             const panel = document.getElementById(`integration-configure-${key}`);
             if (panel) panel.hidden = key !== id;
         });
         const title = document.getElementById('integration-configure-title');
-        if (title) title.textContent = id === 'edr' ? 'CrowdStrike Falcon' : 'Configure';
+        if (title) title.textContent = id === 'edr' ? 'CrowdStrike Falcon' : (id === 'intel' ? 'Threat intel (file hashes)' : 'Configure');
         if (id === 'edr') this.loadEdrForm();
+        if (id === 'intel') this.loadIntelForm();
     }
 
     closeConfigure() {
@@ -176,7 +177,7 @@ class IntegrationsSettingsManager {
         const windowEl = document.getElementById('integration-configure');
         if (page) page.classList.remove('is-configuring');
         if (windowEl) windowEl.hidden = true;
-        ['edr'].forEach((key) => {
+        ['edr', 'intel'].forEach((key) => {
             const panel = document.getElementById(`integration-configure-${key}`);
             if (panel) panel.hidden = true;
         });
@@ -278,6 +279,98 @@ class IntegrationsSettingsManager {
             if (button) {
                 button.disabled = false;
                 button.textContent = 'Save and test';
+            }
+        }
+    }
+
+    // -- threat-intel keys form ----------------------------------------------
+    bindIntelForm() {
+        const form = document.getElementById('intel-form');
+        if (!form || form.dataset.bound === 'true') return;
+        form.dataset.bound = 'true';
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            this.saveIntelForm();
+        });
+        // Saved keys are shown masked: select them on focus so a pasted key replaces the mask.
+        ['intel-vt-key', 'intel-abusech-key'].forEach((id) => {
+            const input = document.getElementById(id);
+            if (input) input.addEventListener('focus', () => input.select());
+        });
+    }
+
+    setIntelStatus(text, level) {
+        const status = document.getElementById('intel-form-status');
+        if (!status) return;
+        status.hidden = !text;
+        status.textContent = text || '';
+        status.classList.toggle('is-error', level === 'error');
+    }
+
+    fillIntelForm(config) {
+        const set = (id, value) => {
+            const input = document.getElementById(id);
+            if (input) input.value = value == null ? '' : value;
+        };
+        const enabled = document.getElementById('intel-enabled');
+        if (enabled) enabled.checked = config.enabled !== false;
+        set('intel-vt-key', config.virustotal_key);
+        set('intel-abusech-key', config.abusech_key);
+        set('intel-vt-rpm', config.vt_requests_per_minute);
+        ['intel-clear-vt', 'intel-clear-abusech'].forEach((id) => {
+            const box = document.getElementById(id);
+            if (box) box.checked = false;
+        });
+        const storage = document.getElementById('intel-storage');
+        if (storage && config.storage) {
+            storage.textContent = `Storage: ${config.storage.label}.`;
+            storage.classList.toggle('is-warning', config.storage.mode !== 'dpapi');
+        }
+    }
+
+    async loadIntelForm() {
+        this.bindIntelForm();
+        this.setIntelStatus('Loading…');
+        const data = await this.api.getIntelConfig();
+        if (!data || data.success === false) {
+            this.setIntelStatus((data && (data.error || data.detail)) || 'Could not load the threat-intel settings.', 'error');
+            return;
+        }
+        this.fillIntelForm(data.config);
+        this.setIntelStatus('');
+    }
+
+    async saveIntelForm() {
+        const value = (id) => ((document.getElementById(id) || {}).value || '').trim();
+        const checked = (id) => Boolean((document.getElementById(id) || {}).checked);
+        const button = document.getElementById('intel-save');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Saving…';
+        }
+        this.setIntelStatus('Saving…');
+        try {
+            const rpm = value('intel-vt-rpm');
+            const result = await this.api.saveIntelConfig({
+                enabled: checked('intel-enabled'),
+                virustotal_key: value('intel-vt-key'),
+                abusech_key: value('intel-abusech-key'),
+                vt_requests_per_minute: rpm === '' ? 4 : Number(rpm),
+                clear_virustotal: checked('intel-clear-vt'),
+                clear_abusech: checked('intel-clear-abusech'),
+            });
+            if (!result || result.success === false) {
+                this.setIntelStatus((result && (result.error || result.detail)) || 'Could not save.', 'error');
+                return;
+            }
+            this.fillIntelForm(result.config);
+            this.setIntelStatus('Saved. The next alert uses these keys. Use "Test connection" on the card to check them.');
+            if (window.toast) window.toast.success('Threat-intel settings saved.', { key: 'integration-intel' });
+            await this.load();
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Save';
             }
         }
     }

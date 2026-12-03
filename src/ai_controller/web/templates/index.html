@@ -684,6 +684,34 @@
                                             </div>
                                         </form>
                                     </div>
+                                    <div id="integration-configure-intel" hidden>
+                                        <p class="settings-help">Before the agent judges an alert, it looks up the SHA256 of the process, its parent and its grandparent here. <strong>Only the hash is sent</strong>: no host name, path, user or file. Keys are saved in <code>config.json</code> on this machine and only shown masked afterwards. "Not found" or "clean" never counts as proof that a file is allowed.</p>
+                                        <form id="intel-form" autocomplete="off" novalidate>
+                                            <label class="settings-check"><input id="intel-enabled" type="checkbox" checked> Look up file hashes during triage</label>
+                                            <div class="settings-field">
+                                                <label for="intel-abusech-key">abuse.ch key (MalwareBazaar and ThreatFox)</label>
+                                                <input id="intel-abusech-key" type="password" autocomplete="new-password" spellcheck="false">
+                                                <p class="settings-help">One free key from <code>auth.abuse.ch</code> covers both. Leave the masked value as it is to keep the saved one.</p>
+                                                <label class="settings-check"><input id="intel-clear-abusech" type="checkbox"> Remove the saved abuse.ch key</label>
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="intel-vt-key">VirusTotal key</label>
+                                                <input id="intel-vt-key" type="password" autocomplete="new-password" spellcheck="false">
+                                                <p class="settings-help">The free key allows 4 requests a minute and its terms exclude commercial use and business workflows. A company SOC needs a licensed key.</p>
+                                                <label class="settings-check"><input id="intel-clear-vt" type="checkbox"> Remove the saved VirusTotal key</label>
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="intel-vt-rpm">VirusTotal requests per minute</label>
+                                                <input id="intel-vt-rpm" type="number" min="0" max="1000" step="1" value="4">
+                                                <p class="settings-help">0 means no limit (licensed key). New values apply to the next alert; no restart needed.</p>
+                                            </div>
+                                            <p id="intel-storage" class="settings-help"></p>
+                                            <p id="intel-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                                            <div class="settings-actions">
+                                                <button type="submit" id="intel-save" class="btn btn-primary btn-sm">Save</button>
+                                            </div>
+                                        </form>
+                                    </div>
                                 </div>
                             </section>
                         </div>

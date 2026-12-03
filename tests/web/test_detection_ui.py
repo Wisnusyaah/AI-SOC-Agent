@@ -91,3 +91,8 @@ def test_findings_without_checks_keep_the_old_layout():
 def test_a_failed_alert_without_a_finding_can_be_retried():
     assert "Retry triage" in DETECTIONS_JS
     assert re.search(r"state === 'failed'\)\s*host\.append\(this\.triageAgainButton\(detail, 'Retry triage'\)\)", DETECTIONS_JS)
+
+
+def test_the_page_shows_the_stored_intel_as_text_only():
+    assert "finding.intel" in DETECTIONS_JS and "Intel hash" in DETECTIONS_JS
+    assert "Intel tidak tersedia" in DETECTIONS_JS  # a lookup that failed is shown, not hidden
