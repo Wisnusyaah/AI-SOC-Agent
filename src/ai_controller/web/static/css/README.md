@@ -6,7 +6,7 @@ Styles of the web console, split by purpose.
 
 | File | What it styles |
 | --- | --- |
-| `tokens.css` | Design tokens (colors, type, radius, shadows) and the three themes: `U-Theme` (`data-theme="u"`), `FT-Theme` (`ft`), `B-Theme` (`b`) |
+| `tokens.css` | Design tokens (colors, type, radius, shadows) and the four themes: `U-Theme` (`data-theme="u"`), `FT-Theme` (`ft`), `B-Theme` (`b`), `M-Theme` (`m`) |
 | `base.css` | Reset, body, container, the `:focus-visible` ring |
 | `layout.css` | Sidebar, navigation, header, content area, empty states |
 | `buttons.css` | `.btn` and its variants and sizes |

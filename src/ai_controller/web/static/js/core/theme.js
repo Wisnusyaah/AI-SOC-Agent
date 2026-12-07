@@ -1,6 +1,6 @@
 const Appearance = (() => {
     const STORAGE_KEY = 'samigpt.appearance';
-    const MODES = ['system', 'ft', 'u', 'b'];
+    const MODES = ['system', 'ft', 'u', 'b', 'm'];
     const DEFAULT_MODE = 'u';
 
     function readMode() {
@@ -19,7 +19,7 @@ const Appearance = (() => {
         if (mode === 'system') {
             return window.matchMedia('(prefers-color-scheme: light)').matches ? 'b' : 'u';
         }
-        return mode === 'ft' || mode === 'b' ? mode : 'u';
+        return mode === 'ft' || mode === 'b' || mode === 'm' ? mode : 'u';
     }
 
     function apply(mode) {
