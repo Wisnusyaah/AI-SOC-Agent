@@ -23,6 +23,7 @@ Styles of the web console, split by purpose.
 | `cost.css` | The Cost page |
 | `pages.css` | Shared page parts: headings, tables, filters |
 | `triage.css` | The Triage page |
+| `home.css` | The Home page and the assistant card in the sidebar |
 
 `login.css` and `setup.css` belong to the sign-in page and the setup wizard, which load their own styles.
 

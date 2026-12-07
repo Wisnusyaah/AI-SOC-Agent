@@ -47,7 +47,7 @@ def test_sidebar_has_the_v2_entries():
     html = render_template("index.html")
     side = html[html.index('<aside class="sidebar">'): html.index("</aside>")]
     assert re.findall(r'id="(nav-[a-z]+)"', side) == [
-        "nav-detection", "nav-triage", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
+        "nav-home", "nav-detection", "nav-triage", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
     tabs = html[html.index('id="settings-tabs"'):]
     for nav in ("llm", "mcp", "integrations", "general", "appearance", "operators", "audit", "reports", "setup"):
         assert f'id="nav-{nav}"' in tabs, nav
@@ -59,9 +59,10 @@ def test_the_settings_tabs_are_wired():
     assert "SETTINGS_SECTIONS" in app_js
 
 
-def test_triage_is_the_landing_page():
+def test_home_is_the_landing_page():
     html = render_template("index.html")
-    assert 'id="nav-triage" class="nav-item active"' in html
+    assert 'id="nav-home" class="nav-item active"' in html
+    assert "setActiveSection('home')" in APP_JS.read_text(encoding="utf-8")
     assert 'id="triage-content"' in html
 
 

@@ -16,7 +16,7 @@ class AIController {
             trace_chars: 6000,
             request_timeout_seconds: 180,
         };
-        this.activeSection = 'triage';
+        this.activeSection = 'home';
         this.activeSettingsPage = 'llm';
         this.mcpReadiness = null;
         this.lastMCPAlertCode = null;
@@ -33,6 +33,7 @@ class AIController {
         this.costManager = new CostManager(this);
         this.reportsManager = new ReportsManager(this);
         this.auditManager = new AuditManager(this);
+        this.homeManager = new HomeManager(this);
         this.triageManager = new TriageManager(this);
         this.detectionsManager = new DetectionsManager(this);
         this.agentManager = new AgentManager(this);
@@ -73,7 +74,8 @@ class AIController {
         this.mcpReadinessInterval = setInterval(() => {
             this.refreshMCPReadiness();
         }, 30000);
-        this.setActiveSection('triage');
+        this.setActiveSection('home');
+        this.homeManager.watchAssistant();
     }
     
     setupEventListeners() {
@@ -398,7 +400,7 @@ class AIController {
     }
     
     setActiveSection(section) {
-        const known = ['agent', 'detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
+        const known = ['home', 'agent', 'detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
         if (!known.includes(section)) {
             console.warn('[AIController] Unknown section:', section);
             return;
@@ -433,6 +435,7 @@ class AIController {
         const noSessionMessage = document.getElementById('no-session-message');
         const reportsContent = document.getElementById('reports-content');
         const auditContent = document.getElementById('audit-content');
+        const homeContent = document.getElementById('home-content');
         const triageContent = document.getElementById('triage-content');
         const detectionContent = document.getElementById('detection-content');
         const agentContent = document.getElementById('agent-content');
@@ -448,6 +451,7 @@ class AIController {
         show(costContent, section === 'cost' ? 'flex' : 'none');
         show(reportsContent, section === 'reports' ? 'flex' : 'none');
         show(auditContent, section === 'audit' ? 'flex' : 'none');
+        show(homeContent, section === 'home' ? 'flex' : 'none');
         show(triageContent, section === 'triage' ? 'flex' : 'none');
         show(detectionContent, section === 'detection' ? 'flex' : 'none');
         show(agentContent, section === 'agent' ? 'flex' : 'none');
@@ -463,6 +467,8 @@ class AIController {
             if (this.reportsManager) this.reportsManager.load();
         } else if (section === 'audit') {
             if (this.auditManager) this.auditManager.load();
+        } else if (section === 'home') {
+            if (this.homeManager) this.homeManager.load();
         } else if (section === 'triage') {
             if (this.triageManager) this.triageManager.load();
         } else if (section === 'detection') {
@@ -500,6 +506,9 @@ class AIController {
             }
         }
 
+        if (previous === 'home' && section !== 'home' && this.homeManager) {
+            this.homeManager.stop();
+        }
         if (previous === 'triage' && section !== 'triage' && this.triageManager) {
             this.triageManager.stop();
         }

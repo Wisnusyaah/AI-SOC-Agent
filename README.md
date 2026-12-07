@@ -64,6 +64,7 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 
 | Page | What it is for |
 | --- | --- |
+| Home | The opening page: waiting and triaged counts, alerts per day, verdicts, what still needs a decision |
 | Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
 | Triage | Start and stop the poller and the worker, see the pipeline and the queue |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |

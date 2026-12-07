@@ -3,11 +3,15 @@
                     <div class="sidebar-header">
                         <span class="sidebar-title">Work</span>
                     </div>
+                    <button type="button" id="nav-home" class="nav-item active" data-nav="home">
+                        <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9 L10 3 L17 9 V17 H12 V12 H8 V17 H3 Z"/></svg>
+                        <span class="nav-label">Home</span>
+                    </button>
                     <button type="button" id="nav-detection" class="nav-item" data-nav="detection">
                         <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 L17 5 V10 C17 14 14 17 10 18 C6 17 3 14 3 10 V5 Z"/></svg>
                         <span class="nav-label">Detection</span>
                     </button>
-                    <button type="button" id="nav-triage" class="nav-item active" data-nav="triage">
+                    <button type="button" id="nav-triage" class="nav-item" data-nav="triage">
                         <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4 H17 L12 10 V16 L8 14 V10 Z"/></svg>
                         <span class="nav-label">Triage</span>
                     </button>
@@ -32,5 +36,10 @@
                         <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6 H11 M15 6 H17 M13 4 L15 6 L13 8 L11 6 Z M3 14 H5 M9 14 H17 M7 12 L9 14 L7 16 L5 14 Z"/></svg>
                         <span class="nav-label">Settings</span>
                     </button>
+                </div>
+                <div id="assistant-card" class="assistant-card" hidden>
+                    <strong>SOC assistant</strong>
+                    <span>Read-only</span>
+                    <p id="assistant-count"></p>
                 </div>
             </aside>
