@@ -61,3 +61,17 @@ def test_what_needs_a_decision_and_the_agreement_figure():
     run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
     # True positives first, closed alerts are already decided, then the newest suspicious.
     assert json.loads(run.stdout) == {"ids": ["tp-old", "s-new"], "waiting": 1, "some": "87%", "none": "—"}
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_opening_an_alert_selects_it_before_the_page_loads():
+    program = f"""{read("js/pages/home.js")}
+    const calls = [];
+    const home = new HomeManager({{
+        setActiveSection: (name) => calls.push(`show ${{name}}`),
+        detectionsManager: {{ select: (id) => calls.push(`select ${{id}}`) }},
+    }});
+    home.open('a1');
+    process.stdout.write(calls.join(', '));"""
+    run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
+    assert run.stdout == "select a1, show detection"

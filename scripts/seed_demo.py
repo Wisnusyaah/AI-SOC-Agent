@@ -18,6 +18,7 @@ from src.db.engine import get_engine, reset_engine  # noqa: E402
 from src.detections.store import DetectionStore  # noqa: E402
 from src.triage.queue import JobQueue  # noqa: E402
 
+DAY = 24 * 60  # minutes
 LONG_COMMAND = "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand " + "QQBCAEMARABFAEYA" * 28
 
 
@@ -67,12 +68,12 @@ def _fill(store: DetectionStore, queue: JobQueue) -> None:
     triaged = [
         _alert(1001, "WIN-FIN-047", "High", "PowerShell menjalankan perintah ter-encode", LONG_COMMAND, 20),
         _alert(1002, "WIN-IT-012", "Critical", "Akses memori LSASS oleh proses tak dikenal", "rundll32.exe dump", 32),
-        _alert(1003, "WIN-FIN-021", "Medium", "Penghapusan file terpantau DLP", "cmd.exe /c del report.xlsx", 130,
+        _alert(1003, "WIN-FIN-021", "Medium", "Penghapusan file terpantau DLP", "cmd.exe /c del report.xlsx", 2 * DAY,
                status="closed", resolution="false_positive"),
-        _alert(1004, "WIN-OPS-008", "Medium", "Tool remote access dijalankan user", "remote.exe --connect", 210),
-        _alert(1005, "MAC-DSN-002", "Low", "Installer tidak bertanda tangan", "installer -pkg tool.pkg", 280,
+        _alert(1004, "WIN-OPS-008", "Medium", "Tool remote access dijalankan user", "remote.exe --connect", 3 * DAY),
+        _alert(1005, "MAC-DSN-002", "Low", "Installer tidak bertanda tangan", "installer -pkg tool.pkg", 3 * DAY,
                status="closed", resolution="true_positive"),
-        _alert(1006, "WIN-IT-004", "Low", "Skrip admin dari share jaringan", "inventory.ps1", 300, status="closed",
+        _alert(1006, "WIN-IT-004", "Low", "Skrip admin dari share jaringan", "inventory.ps1", 5 * DAY, status="closed",
                resolution="false_positive"),
         _alert(1007, "WIN-OPS-017", "Medium", "Koneksi keluar ke domain baru", "curl.exe https://example.test", 360),
     ]

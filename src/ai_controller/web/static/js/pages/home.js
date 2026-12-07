@@ -63,7 +63,7 @@ class HomeManager {
                 api.getDetections({ filter: 'suspicious', limit: HOME_LIST_LIMIT }),
                 api.getDetectionDaily(7),
             ]);
-            const failed = [summary, truePositive, daily].find((data) => !data || data.success === false);
+            const failed = [summary, truePositive, suspicious, daily].find((data) => !data || data.success === false);
             this.status(failed ? (failed.error || failed.detail || 'Could not load the overview.') : '');
             if (failed) return;
             const counts = truePositive.counts || {};
@@ -198,9 +198,10 @@ class HomeManager {
         }));
     }
 
+    /* Select first: the page then loads this alert, not the one that was selected before. */
     open(id) {
-        this.controller.setActiveSection('detection');
         this.controller.detectionsManager.select(id);
+        this.controller.setActiveSection('detection');
     }
 
     renderHealth(service, jobs) {

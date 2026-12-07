@@ -26,3 +26,31 @@ def test_unproven_mandatory_checks_come_first_and_order_is_otherwise_kept():
     )
     run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
     assert json.loads(run.stdout) == ["c", "e", "b", "a", "d"]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_a_slow_refresh_never_shows_one_alert_under_another():
+    """A refresh asks for the selected alert; another is selected before it answers (as Home does)."""
+    scripts = "\n".join((SCRIPT.parent / name).read_text(encoding="utf-8") for name in ("detection_detail.js", "detections.js"))
+    program = scripts + """
+    global.document = { getElementById: () => null, hidden: false };
+    global.setInterval = () => 1;
+    const waits = {};
+    const api = {
+        getDetections: async () => ({ detections: [], total: 0 }),
+        getDetection: (id) => new Promise((resolve) => { waits[id] = () => resolve({ detection: { id } }); }),
+    };
+    (async () => {
+        const page = new DetectionsManager({ api });
+        page.selectedId = 'old';
+        const refresh = page.load({ quiet: true });
+        const chosen = page.select('new');
+        waits.new();
+        await chosen;
+        waits.old();
+        await refresh;
+        process.stdout.write(`${page.selectedId} ${page.detail && page.detail.id}`);
+    })();
+    """
+    run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
+    assert run.stdout == "new new"

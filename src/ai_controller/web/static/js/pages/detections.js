@@ -128,9 +128,11 @@ class DetectionsManager {
             const api = this.controller.api;
             // A refresh re-reads as many rows as are on screen, so "Show more" is not undone by it.
             const limit = Math.max(DET_PAGE_SIZE, this.rows.length);
+            // The analyst may pick another alert while this waits: the answer belongs to the one asked for.
+            const wanted = this.selectedId;
             const [list, detail] = await Promise.all([
                 api.getDetections({ filter: this.filter, q: this.query, limit, offset: 0 }),
-                this.selectedId ? api.getDetection(this.selectedId) : Promise.resolve(null),
+                wanted ? api.getDetection(wanted) : Promise.resolve(null),
             ]);
             if (!list || list.success === false) {
                 this.fail((list && (list.error || list.detail)) || 'Could not load detections.');
@@ -140,7 +142,7 @@ class DetectionsManager {
             this.total = list.total || 0;
             this.counts = list.counts || null;
             this.agreement = list.agreement || null;
-            if (detail) this.applyDetail(this.selectedId, detail);
+            if (detail) this.applyDetail(wanted, detail);
             this.loaded = true;
             this.clearStatus();
             this.render();
