@@ -155,8 +155,28 @@
 .det-list li + li { margin-top: 4px; }
 .det-args { color: var(--color-text-muted); font-family: var(--font-mono); font-size: 11px; }
 
-.det-recs { display: flex; flex-direction: column; gap: 8px; }
-.det-rec { display: flex; align-items: baseline; gap: 10px; }
+.det-recs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: rec; }
+.det-rec {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+    counter-increment: rec;
+}
+.det-rec::before {
+    content: counter(rec);
+    flex: none;
+    min-width: 20px;
+    border-radius: 999px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    color: var(--color-text-inverse);
+    background: var(--color-accent);
+}
 
 .det-kind {
     flex: none;
@@ -296,4 +316,65 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--color-code);
+}
+
+/* Tabs of the detail panel */
+.det-tabs {
+    display: flex;
+    gap: 4px;
+    margin-top: 14px;
+    padding: 4px;
+    background: var(--color-sunken);
+    border-radius: var(--radius);
+}
+
+.det-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 8px;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.det-tab:hover { color: var(--color-text); }
+.det-tab.is-active { background: var(--color-accent); color: var(--color-text-inverse); font-weight: 600; }
+
+/* Verdict card: the ring is the share of checks whose quote was found. */
+.det-verdict {
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid var(--tone, var(--color-border));
+    border-radius: var(--radius-lg);
+    background: var(--color-elevated);
+}
+
+.det-verdict-row { display: flex; align-items: center; gap: 14px; }
+.det-verdict-name { display: block; font-size: 20px; color: var(--color-text-strong); }
+.det-verdict-count { margin: 2px 0 0; font-size: 12px; color: var(--color-text-muted); }
+
+.det-ring {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: conic-gradient(var(--tone, var(--color-accent)) calc(var(--ring, 0) * 1%), var(--color-muted-bg) 0);
+}
+
+.det-ring span {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--color-elevated);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text-strong);
 }

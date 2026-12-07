@@ -8,7 +8,11 @@ WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
 INDEX = render_template("index.html")
 APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
 API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
-DETECTIONS_JS = (WEB / "static" / "js" / "pages" / "detections.js").read_text(encoding="utf-8")
+# The list and the detail panel are two files; every rule below holds for both together.
+DETECTIONS_JS = "".join(
+    (WEB / "static" / "js" / "pages" / name).read_text(encoding="utf-8")
+    for name in ("detections.js", "detection_detail.js")
+)
 DETECTIONS_CSS = (WEB / "static" / "css" / "detections.css").read_text(encoding="utf-8")
 
 
@@ -97,3 +101,15 @@ def test_a_failed_alert_without_a_finding_can_be_retried():
 def test_the_page_shows_the_stored_intel_as_text_only():
     assert "finding.intel" in DETECTIONS_JS and "Intel hash" in DETECTIONS_JS
     assert "Intel tidak tersedia" in DETECTIONS_JS  # a lookup that failed is shown, not hidden
+
+
+def test_the_detail_has_four_tabs_and_keeps_the_chosen_one():
+    for tab in ("checks", "alert", "intel", "trace"):
+        assert f"'{tab}'" in DETECTIONS_JS, tab
+    assert "data-det-tab" in DETECTIONS_JS or "dataset.detTab" in DETECTIONS_JS
+    assert "detOrderChecks(" in DETECTIONS_JS
+    assert "scrollTop" in DETECTIONS_JS  # the 8-second refresh keeps the analyst's place
+
+
+def test_the_detail_is_loaded_before_the_list():
+    assert INDEX.index("/static/js/pages/detection_detail.js") < INDEX.index("/static/js/pages/detections.js")
