@@ -50,7 +50,7 @@ Under `storage_dir` (default `data/ai_controller`):
 
 | Path | What |
 | --- | --- |
-| `sessions/` | One JSON file per chat session. See [documentation/session-chat-logs.md](../../documentation/session-chat-logs.md) |
+| `sessions/` | One JSON file per chat session. See [docs/guides/session-chat-logs.md](../../docs/guides/session-chat-logs.md) |
 | `usage.jsonl`, `pricing.json` | The cost ledger and the price table |
 | `audit.jsonl` | Sign-ins and changes to the agent |
 

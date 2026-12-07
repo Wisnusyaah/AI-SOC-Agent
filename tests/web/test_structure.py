@@ -68,3 +68,16 @@ def test_the_shell_is_assembled_from_partials():
     assert "<!-- include:" not in html
     for page in ("reports", "detection", "triage", "agent", "audit", "operators", "cost", "mcp"):
         assert f'id="{page}-content"' in html, page
+
+
+ROOT = WEB.parents[2]
+LINK = re.compile(r"\]\((?!https?://|mailto:|#)([^)#\s]+)")
+
+
+def test_documentation_links_resolve():
+    assert not (ROOT / "documentation").exists()
+    pages = [ROOT / "README.md", ROOT / "src/ai_controller/README.md", ROOT / "src/mcp/README.md",
+             *(ROOT / "docs/guides").glob("*.md")]
+    for page in pages:
+        for target in LINK.findall(page.read_text(encoding="utf-8")):
+            assert (page.parent / target).exists(), f"{page.name}: {target}"
