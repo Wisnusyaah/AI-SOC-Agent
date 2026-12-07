@@ -24,6 +24,7 @@ from ..agent_executor import AgentExecutor
 from ..session_manager import SessionManager, Session, SessionType, SessionStatus
 from ...core.logging import get_logger
 from .auth import AuthMiddleware, SecurityHeadersMiddleware, init_auth, websocket_user
+from .page_loader import render_template
 from .routes.auth import router as auth_router
 from .routes.llm import router as llm_router
 from .routes.mcp import router as mcp_router
@@ -474,9 +475,8 @@ async def login_page(request: Request):
 @app.get("/", response_class=HTMLResponse)
 async def root():
     """Serve the main controller interface."""
-    html_path = TEMPLATES_DIR / "index.html"
-    if html_path.exists():
-        return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+    if (TEMPLATES_DIR / "index.html").exists():
+        return HTMLResponse(content=render_template("index.html"))
     return HTMLResponse(content="<h1>AI Controller</h1><p>index.html not found</p>")
 
 

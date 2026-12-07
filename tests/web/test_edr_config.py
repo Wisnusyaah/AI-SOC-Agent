@@ -12,6 +12,7 @@ from src.ai_controller.web.setup_wizard import apply_step
 from src.triage import service as service_module
 
 from tests.web.test_integrations import FALCON, PLACEHOLDER_FALCON, _client
+from src.ai_controller.web.page_loader import render_template
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "src" / "ai_controller" / "web"
@@ -185,7 +186,7 @@ def test_saving_makes_the_triage_controls_look_again(tmp_path, monkeypatch, ok_t
 
 # -- the page ------------------------------------------------------------------------
 def test_the_falcon_card_has_a_configure_form():
-    index = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
+    index = render_template("index.html")
     script = (WEB / "static" / "js" / "pages" / "integrations_settings.js").read_text(encoding="utf-8")
     api = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
     for marker in ('id="integration-configure-edr"', 'id="edr-form"', 'id="edr-client-id"', 'id="edr-client-secret"', 'id="edr-cloud"', 'id="edr-save"'):

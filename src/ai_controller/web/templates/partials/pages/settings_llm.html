@@ -1,0 +1,62 @@
+                    <div id="settings-llm-content" class="settings-content" data-settings-page-content="llm" style="display: none;">
+                        <div class="session-header">
+                            <div class="page-heading">
+                                <h2>AI Provider</h2>
+                                <p class="page-caption">Backend for sessions and triage. OpenAI-compatible providers can call MCP tools when the server is running.</p>
+                            </div>
+                            <div class="session-actions">
+                                <button id="llm-test-btn" class="btn btn-secondary btn-sm">Test provider</button>
+                                <button id="llm-test-model-btn" class="btn btn-secondary btn-sm">Test model</button>
+                                <button id="llm-save-btn" class="btn btn-primary btn-sm">Save</button>
+                            </div>
+                        </div>
+                        <div class="settings-body settings-grid">
+                            <section class="settings-card" id="llm-connection-card">
+                                <h3>Connection</h3>
+                                <div class="settings-field">
+                                    <label for="llm-provider">Provider</label>
+                                    <select id="llm-provider"></select>
+                                </div>
+                                <div id="llm-provider-fields" class="settings-fields settings-fields-grid"></div>
+                            </section>
+                            <section class="settings-card" id="llm-instructions-card">
+                                <h3>Instructions</h3>
+                                <div class="settings-field">
+                                    <label for="llm-system-prompt">System prompt</label>
+                                    <textarea id="llm-system-prompt" rows="6" placeholder="Leave blank to use the default SOC assistant prompt"></textarea>
+                                    <p class="settings-help">Optional. Blank uses the default SOC assistant prompt.</p>
+                                </div>
+                            </section>
+                            <section class="settings-card settings-span" id="openwebui-mcp-card" hidden>
+                                <h3>Open WebUI MCP connection</h3>
+                                <p class="settings-help">Registers SamiGPT on the Open WebUI host. The URL must be reachable from that host.</p>
+                                <div class="settings-split">
+                                    <div>
+                                        <div class="settings-field">
+                                            <label for="openwebui-mcp-url">Public MCP URL</label>
+                                            <input type="text" id="openwebui-mcp-url" placeholder="https://10.10.10.33:8082/mcp">
+                                        </div>
+                                        <div class="settings-actions">
+                                            <button type="button" id="openwebui-mcp-connect-btn" class="btn btn-primary btn-sm">Connect and verify</button>
+                                            <button type="button" id="openwebui-mcp-test-btn" class="btn btn-secondary btn-sm">Test</button>
+                                            <button type="button" id="openwebui-mcp-disconnect-btn" class="btn btn-secondary btn-sm">Disconnect</button>
+                                            <span id="openwebui-mcp-status-badge" class="status-badge">Unknown</span>
+                                        </div>
+                                        <p id="openwebui-mcp-error" class="settings-status is-error" hidden></p>
+                                    </div>
+                                    <dl class="health-details">
+                                        <div><dt>Registered</dt><dd id="openwebui-mcp-registered">—</dd></div>
+                                        <div><dt>Verified tools</dt><dd id="openwebui-mcp-tools">—</dd></div>
+                                        <div><dt>Open WebUI</dt><dd id="openwebui-mcp-origin">—</dd></div>
+                                    </dl>
+                                </div>
+                                <div class="settings-subsection">
+                                    <h4>Activity</h4>
+                                    <div id="openwebui-mcp-log" class="elastic-log" role="log" aria-live="polite"></div>
+                                    <div class="settings-actions">
+                                        <button type="button" id="openwebui-mcp-clear-log-btn" class="btn btn-secondary btn-sm">Clear log</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>

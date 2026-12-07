@@ -1,16 +1,16 @@
 """Static UI shell: toasts, navigation, theme, and what was removed."""
 
 from pathlib import Path
+from src.ai_controller.web.page_loader import render_template
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
-INDEX = WEB / "templates" / "index.html"
 TOAST_JS = WEB / "static" / "js" / "core" / "toast.js"
 TOAST_CSS = WEB / "static" / "css" / "toast.css"
 APP_JS = WEB / "static" / "js" / "shell" / "app.js"
 
 
 def test_index_uses_toast_region_instead_of_inline_llm_status():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     assert 'id="toast-region"' in html
     assert 'id="llm-status"' not in html
     assert "/static/js/core/toast.js" in html
@@ -32,7 +32,7 @@ def test_toast_assets_exist_and_default_to_four_seconds():
 
 
 def test_removed_features_are_gone_from_the_shell():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     app_js = APP_JS.read_text(encoding="utf-8")
     for gone in ("nav-requests", "nav-overview", "nav-library", "autorun-content", "autoruns-tabs", "requests.js", "library.js", "overview.js"):
         assert gone not in html, gone
@@ -43,20 +43,20 @@ def test_removed_features_are_gone_from_the_shell():
 
 
 def test_detection_is_a_menu_next_to_triage():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     work = html[html.index('class="sidebar-title">Work</span>'): html.index('class="sidebar-title">AI</span>')]
     for nav in ("nav-sessions", "nav-detection", "nav-triage"):
         assert f'id="{nav}"' in work, nav
 
 
 def test_triage_is_the_landing_page():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     assert 'id="nav-triage" class="nav-item active"' in html
     assert 'id="triage-content"' in html
 
 
 def test_cost_view_is_in_the_shell():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     app_js = APP_JS.read_text(encoding="utf-8")
     cost_js = (WEB / "static" / "js" / "pages" / "cost.js").read_text(encoding="utf-8")
     assert 'id="nav-cost"' in html
@@ -76,7 +76,7 @@ def test_cost_view_is_in_the_shell():
 
 
 def test_session_tab_bar_is_separate_from_section_tabs():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     sessions_js = (WEB / "static" / "js" / "shell" / "sessions.js").read_text(encoding="utf-8")
     session_css = (WEB / "static" / "css" / "session_tabs.css").read_text(encoding="utf-8")
     server = (WEB / "server.py").read_text(encoding="utf-8")
@@ -101,7 +101,7 @@ def test_session_tab_bar_is_separate_from_section_tabs():
 def test_new_session_modal_has_no_elastic_pickers():
     modals = (WEB / "static" / "js" / "shell" / "modals.js").read_text(encoding="utf-8")
     api = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     assert "Enter a session name." not in modals
     assert "Session Name (optional)" in html
     assert "Elastic cluster" not in html
@@ -110,7 +110,7 @@ def test_new_session_modal_has_no_elastic_pickers():
 
 
 def test_mcp_readiness_banner_is_actionable_and_accessible():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     app_js = APP_JS.read_text(encoding="utf-8")
 
     assert 'id="mcp-readiness-banner"' in html
@@ -123,7 +123,7 @@ def test_mcp_readiness_banner_is_actionable_and_accessible():
 
 
 def test_removed_integration_panels_are_gone_from_the_shell():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     app_js = APP_JS.read_text(encoding="utf-8")
 
     assert 'id="integration-configure"' in html
@@ -138,7 +138,7 @@ def test_removed_integration_panels_are_gone_from_the_shell():
 
 
 def test_appearance_theme_system_is_wired():
-    html = INDEX.read_text(encoding="utf-8")
+    html = render_template("index.html")
     login = (WEB / "templates" / "login.html").read_text(encoding="utf-8")
     tokens = (WEB / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
     theme_js = (WEB / "static" / "js" / "core" / "theme.js").read_text(encoding="utf-8")

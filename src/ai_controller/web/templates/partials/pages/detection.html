@@ -1,0 +1,25 @@
+                    <div id="detection-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Detection</h2>
+                                <p id="detection-caption" class="page-caption">Every alert Falcon reported, and what Falcon, the pipeline and the agent say about it. Read-only: nothing here changes an endpoint.</p>
+                            </div>
+                            <div class="page-actions">
+                                <span id="detection-updated" class="page-caption"></span>
+                                <button type="button" id="detection-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="page-body" id="detection-body">
+                            <p id="detection-status" class="page-status" role="status" hidden></p>
+                            <div id="detection-bar" class="det-bar" role="img" aria-label="Findings by verdict" hidden></div>
+                            <p id="detection-agreement" class="det-agreement" role="status" hidden></p>
+                            <div class="page-toolbar">
+                                <div id="detection-segments" class="page-segments" role="group" aria-label="Detections by verdict"></div>
+                                <input id="detection-filter" class="page-filter" type="search" placeholder="Search alerts" aria-label="Search alerts">
+                            </div>
+                            <div class="det-split">
+                                <div id="detection-table" class="det-results"></div>
+                                <aside id="detection-detail" class="det-detail" aria-live="polite"></aside>
+                            </div>
+                        </div>
+                    </div>

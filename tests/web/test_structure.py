@@ -9,7 +9,9 @@ REF = re.compile(r'(?:src|href)="(/static/[^"?]+)')
 
 
 def refs(template: str) -> set:
-    return set(REF.findall((WEB / "templates" / template).read_text(encoding="utf-8")))
+    from src.ai_controller.web.page_loader import render_template
+
+    return set(REF.findall(render_template(template)))
 
 
 def on_disk(url: str) -> Path:
@@ -57,3 +59,12 @@ def test_api_surface_is_unchanged():
 
 def test_routes_live_in_their_own_package():
     assert not list(WEB.glob("routes_*.py"))
+
+
+def test_the_shell_is_assembled_from_partials():
+    from src.ai_controller.web.page_loader import render_template
+
+    html = render_template("index.html")
+    assert "<!-- include:" not in html
+    for page in ("reports", "detection", "triage", "agent", "audit", "operators", "cost", "mcp"):
+        assert f'id="{page}-content"' in html, page

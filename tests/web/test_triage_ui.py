@@ -2,9 +2,10 @@
 
 import re
 from pathlib import Path
+from src.ai_controller.web.page_loader import render_template
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
-INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
+INDEX = render_template("index.html")
 APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
 API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
 TRIAGE_JS = (WEB / "static" / "js" / "pages" / "triage.js").read_text(encoding="utf-8")

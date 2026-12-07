@@ -1,0 +1,24 @@
+                    <div id="no-session-message" class="empty-state" style="display: none;">
+                        <div class="empty-state-body">
+                            <h2>Start an investigation</h2>
+                            <p>Create a session and ask the agent about a Falcon detection or host. It uses MCP tools against your CrowdStrike Falcon detections and hosts.</p>
+                            <button type="button" id="empty-new-session-btn" class="btn btn-primary">New Session</button>
+                        </div>
+                    </div>
+                    <div id="session-content" class="session-content" style="display: none;">
+                        <div class="session-header">
+                            <h2 id="session-title">Session</h2>
+                            <div class="session-actions">
+                                <span id="session-status" class="status-badge">Pending</span>
+                                
+                                <button id="stop-session-btn" class="btn btn-danger btn-sm">Stop</button>
+                            </div>
+                        </div>
+                        <div class="terminal-container">
+                            <div class="terminal" id="terminal"></div>
+                            <div class="command-input-container">
+                                <input type="text" id="command-input" class="command-input" placeholder="Ask about an alert, hash, host, or case…">
+                                <button id="execute-btn" class="btn btn-primary btn-sm">Execute</button>
+                            </div>
+                        </div>
+                    </div>
