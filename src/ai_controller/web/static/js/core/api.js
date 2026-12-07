@@ -546,6 +546,15 @@ class APIClient {
         }
     }
 
+    async getDetectionDaily(days = 7) {
+        try {
+            return await this.request(`/api/detection-store/daily?days=${encodeURIComponent(days)}`);
+        } catch (error) {
+            console.error('Failed to load alerts per day:', error);
+            return { success: false, error: error.message };
+        }
+    }
+
     async getDetectionStoreSummary() {
         try {
             return await this.request('/api/detection-store/summary');

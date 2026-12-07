@@ -243,3 +243,25 @@ def test_a_poll_that_lacks_the_fields_does_not_erase_what_is_known(store):
     store.ingest([dict(det("d1"), status="closed", resolution="false_positive")])
     store.ingest([det("d1")])
     assert store.get("d1")["payload"]["resolution"] == "false_positive"
+
+
+def _on(det_id, created_at, command):
+    return {**det(det_id, command=command), "created_at": created_at}
+
+
+def test_daily_counts_cover_every_day_and_fold_repeats(make_store):
+    store = make_store()
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+    assert [day["count"] for day in store.daily_counts(now=now)] == [0] * 7
+    store.ingest([
+        _on("a", "2026-12-06T01:00:00+00:00", "one"),
+        _on("a-again", "2026-12-06T01:05:00+00:00", "one"),  # a repeat of "a"
+        _on("b", "2026-12-06T23:59:00+00:00", "two"),
+        _on("c", "2026-12-07T00:00:00+00:00", "three"),
+        _on("old", "2026-11-29T10:00:00+00:00", "four"),
+        _on("first-day", "2026-12-01T00:00:00+00:00", "five"),
+    ])
+    days = store.daily_counts(now=now)
+    assert [day["date"] for day in days] == [f"2026-12-0{n}" for n in range(1, 8)]
+    assert [day["count"] for day in days] == [1, 0, 0, 0, 0, 2, 1]
+    assert len(store.daily_counts(days=2, now=now)) == 2

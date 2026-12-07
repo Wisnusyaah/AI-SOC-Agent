@@ -29,6 +29,18 @@ async def summary():
     return data
 
 
+@router.get("/daily")
+async def daily(days: int = Query(default=7, ge=1, le=30)):
+    """Alerts per day for the Home page's chart."""
+    try:
+        store = await asyncio.to_thread(get_store)
+        rows = await asyncio.to_thread(store.daily_counts, days)
+    except Exception as exc:
+        logger.exception("Detection store daily counts failed")
+        raise HTTPException(status_code=503, detail=f"Detection store unavailable: {exc}") from exc
+    return {"success": True, "days": rows}
+
+
 @router.get("")
 async def list_detections(
     state: Optional[str] = Query(default=None, description="new, queued, done, failed, or duplicate"),

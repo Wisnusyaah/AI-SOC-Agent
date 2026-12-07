@@ -10,6 +10,7 @@ GET /api/audit
 GET /api/auth/status
 GET /api/config
 GET /api/detection-store
+GET /api/detection-store/daily
 GET /api/detection-store/summary
 GET /api/detection-store/{detection_id}
 GET /api/detections
