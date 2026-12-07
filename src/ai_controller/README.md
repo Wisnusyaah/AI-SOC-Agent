@@ -15,7 +15,7 @@ Open `https://localhost:8081`. The certificate is self-signed, so the browser wa
 
 | Page | Code |
 | --- | --- |
-| Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes/detections.py`, `src/triage/detections.py`, `web/static/js/pages/detections.js` |
+| Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes/detections.py`, `src/triage/detection_view.py`, `web/static/js/pages/detections.js` |
 | Triage: poller and worker controls, pipeline, queue | `web/routes/triage.py`, `web/static/js/pages/triage.js`, `src/triage/` |
 | Sessions: a chat with the AI and the Falcon read tools | `agent_executor.py`, `session_manager.py`, `web/server.py`, `web/static/js/shell/sessions.js`, `terminal.js` (same folder) |
 | Agent: edit soul and skills, history | `web/routes/agent.py`, `src/triage/agent_files.py`, `web/static/js/pages/agent.js` |

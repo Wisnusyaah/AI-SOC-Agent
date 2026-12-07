@@ -9,7 +9,7 @@ import sqlalchemy as sa
 
 from src.db.engine import session_scope
 from src.db.models import Finding
-from src.triage.detections import FILTERS, DetectionView
+from src.triage.detection_view import FILTERS, DetectionView
 from src.triage.findings import FindingReader
 from src.triage.queue import JobQueue
 
