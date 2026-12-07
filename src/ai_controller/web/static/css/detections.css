@@ -378,3 +378,17 @@
     font-weight: 700;
     color: var(--color-text-strong);
 }
+
+/* List rows: the bar at the left is the severity, the marks are the proven checks. */
+.det-row { --row-tone: var(--color-border); }
+.det-row.row-critical { --row-tone: var(--color-danger); }
+.det-row.row-high { --row-tone: var(--color-high); }
+.det-row.row-medium { --row-tone: var(--color-info); }
+.det-row td:first-child { box-shadow: inset 3px 0 0 var(--row-tone); }
+.det-table td { padding-top: 12px; padding-bottom: 12px; }
+
+.det-meter { display: flex; gap: 3px; margin-top: 6px; }
+.det-meter span { width: 12px; height: 5px; border-radius: 2px; background: var(--color-border); }
+.det-meter span.is-on { background: var(--color-text); }
+
+.det-detail { border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }

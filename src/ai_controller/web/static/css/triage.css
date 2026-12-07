@@ -25,21 +25,22 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 10px 14px;
+    padding: 14px 18px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-left: 3px solid var(--color-border);
-    border-radius: var(--radius);
+    border-top: 3px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
 }
 
-.triage-step.is-waiting { border-left-color: var(--color-info); }
-.triage-step.is-active { border-left-color: var(--color-accent); }
-.triage-step.is-good { border-left-color: var(--color-success); }
-.triage-step.is-bad { border-left-color: var(--color-danger); }
+.triage-step.is-waiting { border-top-color: var(--color-info); }
+.triage-step.is-active { border-top-color: var(--color-accent); }
+.triage-step.is-good { border-top-color: var(--color-success); }
+.triage-step.is-bad { border-top-color: var(--color-danger); }
 
 .triage-step-value {
-    font-size: 24px;
-    font-weight: 600;
+    font-size: 28px;
+    font-weight: 700;
     line-height: 1.1;
     color: var(--color-text-strong);
     font-variant-numeric: tabular-nums;
@@ -112,11 +113,12 @@
 .triage-control {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: 10px;
+    padding: 18px 20px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
 }
 
 .triage-control-head {
@@ -201,3 +203,19 @@
 }
 
 .triage-held-note[hidden] { display: none; }
+
+/* The start and stop buttons carry a switch that shows which way they are. */
+.triage-switch { display: inline-flex; align-items: center; gap: 10px; }
+
+.triage-switch::before {
+    content: "";
+    width: 30px;
+    height: 16px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: radial-gradient(circle at 8px 50%, var(--color-text) 5px, transparent 6px) var(--color-sunken);
+}
+
+.triage-switch[aria-checked="true"]::before {
+    background: radial-gradient(circle at 20px 50%, var(--color-text-inverse) 5px, transparent 6px) var(--color-success);
+}

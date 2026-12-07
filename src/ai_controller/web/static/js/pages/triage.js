@@ -169,7 +169,9 @@ class TriageManager {
             const button = this.el(`triage-${part}-toggle`);
             if (button) {
                 button.textContent = state === 'running' ? `Stop ${part}` : state === 'stopping' ? 'Stopping…' : `Start ${part}`;
-                button.className = state === 'running' ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+                button.className = `${state === 'running' ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'} triage-switch`;
+                button.setAttribute('role', 'switch');
+                button.setAttribute('aria-checked', state === 'running' ? 'true' : 'false');
                 button.disabled = this.busy || state === 'stopping' || !service || (state === 'stopped' && !ready.ok);
             }
             settingIds.forEach(([id, key, show]) => {

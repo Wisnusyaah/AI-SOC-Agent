@@ -289,7 +289,8 @@ class DetectionsManager {
 
     row(item) {
         const line = document.createElement('tr');
-        line.className = 'page-row-link' + (item.id === this.selectedId ? ' is-selected' : '');
+        const level = String(item.severity || 'none').toLowerCase();
+        line.className = `page-row-link det-row row-${level}` + (item.id === this.selectedId ? ' is-selected' : '');
         line.tabIndex = 0;
         line.setAttribute('role', 'link');
         line.setAttribute('aria-label', `Open detection ${item.description || item.id}`);
@@ -320,6 +321,16 @@ class DetectionsManager {
         return line;
     }
 
+    /* One mark per check of the skill; the filled ones have their quote in the data. */
+    meter(proven, total) {
+        const bar = this.node('span', 'det-meter');
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', `${proven} of ${total} checks proven`);
+        bar.title = `${proven} of ${total} checks proven`;
+        for (let index = 0; index < total; index += 1) bar.append(this.node('span', index < proven ? 'is-on' : null));
+        return bar;
+    }
+
     agentCell(item) {
         const cell = this.node('td');
         const finding = item.finding;
@@ -330,6 +341,7 @@ class DetectionsManager {
         }
         const confidence = finding.percent != null ? `${finding.percent}%` : finding.confidence;
         cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', confidence));
+        if (finding.checks_total) cell.append(this.meter(finding.checks_answered || 0, finding.checks_total));
         if (finding.agreement === 'differs') cell.append(this.node('span', 'det-flag', 'differs from analyst'));
         if (finding.agreement === 'agree') cell.append(this.node('span', 'det-flag is-ok', 'agrees with analyst'));
         return cell;
