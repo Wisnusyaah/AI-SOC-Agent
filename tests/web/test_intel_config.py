@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from src.ai_controller.web import routes_integrations
+from src.ai_controller.web.routes import integrations as routes_integrations
 from src.ai_controller.web.server import app
 from src.integrations.intel.base import SourceResult
 from src.integrations.intel.service import get_intel_service, reset_intel_service

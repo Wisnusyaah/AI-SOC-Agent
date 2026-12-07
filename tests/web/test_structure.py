@@ -39,3 +39,21 @@ def test_pages_without_a_session_only_load_public_files():
 
 def test_scripts_live_in_folders():
     assert not list((WEB / "static").glob("*.js"))
+
+
+def current_routes() -> list:
+    """Every METHOD path. Included routers are only visible through the OpenAPI schema."""
+    from src.ai_controller.web.server import app
+
+    listed = {f"{method.upper()} {path}" for path, item in app.openapi()["paths"].items() for method in item}
+    direct = {f"{m} {r.path}" for r in app.routes for m in (getattr(r, "methods", None) or ())}
+    return sorted(listed | direct)
+
+
+def test_api_surface_is_unchanged():
+    saved = (Path(__file__).parent / "api_routes.txt").read_text(encoding="utf-8").splitlines()
+    assert current_routes() == saved
+
+
+def test_routes_live_in_their_own_package():
+    assert not list(WEB.glob("routes_*.py"))

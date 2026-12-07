@@ -8,11 +8,11 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ...core.logging import get_logger
-from ...core.secrets import merge_secrets
-from ...llm.registry import create_provider
-from .auth import get_auth
-from .setup_wizard import OPENWEBUI_MCP_ID, apply_step, build_schema, status_payload
+from ....core.logging import get_logger
+from ....core.secrets import merge_secrets
+from ....llm.registry import create_provider
+from ..auth import get_auth
+from ..setup_wizard import OPENWEBUI_MCP_ID, apply_step, build_schema, status_payload
 
 logger = get_logger("sami.web.setup")
 
@@ -68,7 +68,7 @@ async def complete_setup():
 @router.post("/llm/models")
 async def refresh_models(body: ModelRefreshBody):
     """List models for an unsaved provider key. Does not write config."""
-    from ...core.config_storage import get_section
+    from ....core.config_storage import get_section
 
     stored = get_section("llm", {})
     existing = stored.get(body.provider) if isinstance(stored.get(body.provider), dict) else {}
@@ -93,7 +93,7 @@ async def refresh_models(body: ModelRefreshBody):
 @router.post("/openwebui/connect")
 async def register_openwebui(body: ConnectBody):
     """Optional."""
-    from ..openwebui_mcp import connect
+    from ...openwebui_mcp import connect
 
     public_url = (body.public_url or "").strip()
     if len(public_url) < 8:

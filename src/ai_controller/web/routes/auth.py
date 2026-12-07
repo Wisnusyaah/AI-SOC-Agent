@@ -6,8 +6,8 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .audit_log import record_signin
-from .auth import (
+from ..audit_log import record_signin
+from ..auth import (
     clear_login_failures,
     current_user,
     get_auth,

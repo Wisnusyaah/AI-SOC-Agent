@@ -7,10 +7,10 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ...core.config_storage import get_section, update_raw_section
-from ...core.logging import get_logger
-from ...core.secrets import mask_mapping, merge_secrets
-from ...llm.registry import create_provider, provider_catalog
+from ....core.config_storage import get_section, update_raw_section
+from ....core.logging import get_logger
+from ....core.secrets import mask_mapping, merge_secrets
+from ....llm.registry import create_provider, provider_catalog
 
 logger = get_logger("sami.web.llm")
 
@@ -139,7 +139,7 @@ async def test_llm_model(request: LLMTestRequest):
 
 @router.get("/openwebui-mcp/status")
 async def openwebui_mcp_status(verify: bool = False):
-    from ..openwebui_mcp import activity_log, status
+    from ...openwebui_mcp import activity_log, status
 
     try:
         result = await status(verify=verify)
@@ -151,7 +151,7 @@ async def openwebui_mcp_status(verify: bool = False):
 
 @router.post("/openwebui-mcp/connect")
 async def connect_openwebui_mcp(request: OpenWebUIMCPConnectRequest):
-    from ..openwebui_mcp import activity_log, connect, record_failure
+    from ...openwebui_mcp import activity_log, connect, record_failure
 
     try:
         result = await connect(request.public_url)
@@ -164,7 +164,7 @@ async def connect_openwebui_mcp(request: OpenWebUIMCPConnectRequest):
 
 @router.post("/openwebui-mcp/disconnect")
 async def disconnect_openwebui_mcp():
-    from ..openwebui_mcp import activity_log, disconnect, record_failure
+    from ...openwebui_mcp import activity_log, disconnect, record_failure
 
     try:
         result = await disconnect()
@@ -177,7 +177,7 @@ async def disconnect_openwebui_mcp():
 
 @router.delete("/openwebui-mcp/activity")
 async def clear_openwebui_mcp_activity():
-    from ..openwebui_mcp import clear_activity_log
+    from ...openwebui_mcp import clear_activity_log
 
     clear_activity_log()
     return {"success": True, "activity": []}
@@ -185,7 +185,7 @@ async def clear_openwebui_mcp_activity():
 
 @router.get("/mcp-readiness")
 async def llm_mcp_readiness():
-    from ..openwebui_mcp import provider_mcp_readiness
+    from ...openwebui_mcp import provider_mcp_readiness
 
     try:
         return {"success": True, **await provider_mcp_readiness()}

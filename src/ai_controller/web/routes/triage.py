@@ -8,12 +8,12 @@ from typing import Any, Callable, Optional
 from fastapi import APIRouter, Body, HTTPException, Query
 from pydantic import BaseModel
 
-from ...core.logging import get_logger
-from ...detections.store import get_store
-from ...triage.findings import FindingReader
-from ...triage.queue import STATES as JOB_STATES, get_queue
-from ...triage.service import ServiceError, get_service
-from ...triage.verdict import VERDICTS
+from ....core.logging import get_logger
+from ....detections.store import get_store
+from ....triage.findings import FindingReader
+from ....triage.queue import STATES as JOB_STATES, get_queue
+from ....triage.service import ServiceError, get_service
+from ....triage.verdict import VERDICTS
 
 logger = get_logger("sami.web.triage")
 

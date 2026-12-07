@@ -6,8 +6,8 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ...core.config_storage import get_section, update_raw_section
-from .auth import (
+from ....core.config_storage import get_section, update_raw_section
+from ..auth import (
     WEAK_PASSWORD_VALUES,
     apply_credentials,
     get_auth,

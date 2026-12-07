@@ -17,12 +17,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from ...core.config_storage import get_section, load_raw_config, update_raw_section
-from ...core.logging import get_logger
-from ...core.secrets import is_masked_secret, mask_secret
-from ...integrations.intel.service import get_intel_service
-from ...llm.registry import create_provider
-from ...mcp.supervisor import get_supervisor
+from ....core.config_storage import get_section, load_raw_config, update_raw_section
+from ....core.logging import get_logger
+from ....core.secrets import is_masked_secret, mask_secret
+from ....integrations.intel.service import get_intel_service
+from ....llm.registry import create_provider
+from ....mcp.supervisor import get_supervisor
 
 logger = get_logger("sami.web.integrations")
 
@@ -184,8 +184,8 @@ def credential_hints(client_id: str, client_secret: str) -> List[str]:
 
 def _test_falcon(edr: Dict[str, Any]) -> Dict[str, Any]:
     """Validate the Falcon API client id/secret by requesting an OAuth2 token."""
-    from ...core.errors import IntegrationError
-    from ...integrations.edr.falcon.falcon_http import FalconHttpClient
+    from ....core.errors import IntegrationError
+    from ....integrations.edr.falcon.falcon_http import FalconHttpClient
 
     client_id = str(edr.get("api_key") or "")
     client_secret = str((edr.get("additional_params") or {}).get("client_secret") or "")
@@ -279,7 +279,7 @@ class EdrConfigBody(BaseModel):
 
 def _edr_form() -> Dict[str, Any]:
     """What the form shows. Secrets come back masked, never in full."""
-    from .setup_wizard import FALCON_CLOUDS, is_placeholder
+    from ..setup_wizard import FALCON_CLOUDS, is_placeholder
 
     raw = load_raw_config()
     edr = raw.get("edr") if isinstance(raw.get("edr"), dict) else {}
@@ -288,7 +288,7 @@ def _edr_form() -> Dict[str, Any]:
     cloud = next((name for name, url in FALCON_CLOUDS.items() if url == base_url), "custom" if base_url else "us-1")
     client_id = "" if is_placeholder(edr.get("api_key")) else str(edr.get("api_key"))
     secret = "" if is_placeholder(params.get("client_secret")) else str(params.get("client_secret"))
-    from ...core import protected
+    from ....core import protected
 
     return {
         "storage": protected.describe(),
@@ -314,7 +314,7 @@ async def save_edr_config(body: EdrConfigBody):
 
     Uses the setup wizard's validation, so the rules (https URL, both credentials, read-only kept) are the same.
     """
-    from .setup_wizard import apply_step
+    from ..setup_wizard import apply_step
 
     result = await asyncio.to_thread(
         apply_step,
@@ -342,7 +342,7 @@ async def save_edr_config(body: EdrConfigBody):
     except Exception:
         logger.warning("Could not reload the Falcon client on the running MCP server", exc_info=True)
     try:
-        from ...triage.service import get_service
+        from ....triage.service import get_service
 
         get_service().invalidate_readiness()
     except Exception:
@@ -372,7 +372,7 @@ class IntelConfigBody(BaseModel):
 
 def _intel_form() -> Dict[str, Any]:
     """What the form shows. Keys come back masked, never in full."""
-    from ...core import protected
+    from ....core import protected
 
     section = get_section("intel", {})
     try:

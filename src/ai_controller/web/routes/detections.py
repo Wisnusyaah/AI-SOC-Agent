@@ -7,9 +7,9 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ...core.logging import get_logger
-from ...triage.detections import FILTERS, DetectionView
-from ...triage.queue import get_queue
+from ....core.logging import get_logger
+from ....triage.detections import FILTERS, DetectionView
+from ....triage.queue import get_queue
 
 logger = get_logger("sami.web.detections")
 

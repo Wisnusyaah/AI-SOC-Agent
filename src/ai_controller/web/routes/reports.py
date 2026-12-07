@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from .reports import find_report, list_reports
+from ..reports import find_report, list_reports
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 
 def _sessions():
-    from .server import session_manager
+    from ..server import session_manager
 
     if session_manager is None:
         return []

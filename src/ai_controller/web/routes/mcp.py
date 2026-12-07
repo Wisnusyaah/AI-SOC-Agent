@@ -7,10 +7,10 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ...core.config_storage import get_section, update_raw_section
-from ...core.logging import get_logger
-from ...core.secrets import mask_mapping
-from ...mcp.supervisor import get_supervisor
+from ....core.config_storage import get_section, update_raw_section
+from ....core.logging import get_logger
+from ....core.secrets import mask_mapping
+from ....mcp.supervisor import get_supervisor
 
 logger = get_logger("sami.web.mcp")
 
