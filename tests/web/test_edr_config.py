@@ -186,8 +186,8 @@ def test_saving_makes_the_triage_controls_look_again(tmp_path, monkeypatch, ok_t
 # -- the page ------------------------------------------------------------------------
 def test_the_falcon_card_has_a_configure_form():
     index = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-    script = (WEB / "static" / "integrations_settings.js").read_text(encoding="utf-8")
-    api = (WEB / "static" / "api.js").read_text(encoding="utf-8")
+    script = (WEB / "static" / "js" / "pages" / "integrations_settings.js").read_text(encoding="utf-8")
+    api = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
     for marker in ('id="integration-configure-edr"', 'id="edr-form"', 'id="edr-client-id"', 'id="edr-client-secret"', 'id="edr-cloud"', 'id="edr-save"'):
         assert marker in index, marker
     assert "['edr', 'intel'].includes(integration.id)" in script

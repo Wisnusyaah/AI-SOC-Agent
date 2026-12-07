@@ -185,8 +185,8 @@ def test_the_test_needs_a_key(tmp_path, monkeypatch):
 # -- the page ------------------------------------------------------------------------
 def test_the_intel_card_has_a_configure_form():
     index = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-    script = (WEB / "static" / "integrations_settings.js").read_text(encoding="utf-8")
-    api = (WEB / "static" / "api.js").read_text(encoding="utf-8")
+    script = (WEB / "static" / "js" / "pages" / "integrations_settings.js").read_text(encoding="utf-8")
+    api = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
     for marker in ('id="integration-configure-intel"', 'id="intel-form"', 'id="intel-enabled"', 'id="intel-vt-key"',
                    'id="intel-abusech-key"', 'id="intel-vt-rpm"', 'id="intel-clear-vt"', 'id="intel-clear-abusech"', 'id="intel-save"'):
         assert marker in index, marker

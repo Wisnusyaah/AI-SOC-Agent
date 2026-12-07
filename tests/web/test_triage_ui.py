@@ -5,9 +5,9 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
 INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-APP_JS = (WEB / "static" / "app.js").read_text(encoding="utf-8")
-API_JS = (WEB / "static" / "api.js").read_text(encoding="utf-8")
-TRIAGE_JS = (WEB / "static" / "triage.js").read_text(encoding="utf-8")
+APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
+API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
+TRIAGE_JS = (WEB / "static" / "js" / "pages" / "triage.js").read_text(encoding="utf-8")
 TRIAGE_CSS = (WEB / "static" / "css" / "triage.css").read_text(encoding="utf-8")
 
 
@@ -15,13 +15,13 @@ def test_the_page_is_in_the_shell():
     for marker in (
         'id="nav-triage"', 'data-nav="triage"', 'id="triage-content"', 'id="triage-pipeline"',
         'id="triage-table"', 'id="triage-refresh"', 'id="triage-filter"',
-        "/static/triage.js", "/static/css/triage.css",
+        "/static/js/pages/triage.js", "/static/css/triage.css",
     ):
         assert marker in INDEX, marker
 
 
 def test_the_page_is_loaded_before_the_app_and_registered():
-    assert INDEX.index("/static/triage.js") < INDEX.index("/static/app.js")
+    assert INDEX.index("/static/js/pages/triage.js") < INDEX.index("/static/js/shell/app.js")
     assert "'triage'" in APP_JS and "new TriageManager(this)" in APP_JS
     assert "triageManager.load()" in APP_JS and "triageManager.stop()" in APP_JS
 

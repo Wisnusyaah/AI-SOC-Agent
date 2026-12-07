@@ -5,12 +5,12 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
 INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-APP_JS = (WEB / "static" / "app.js").read_text(encoding="utf-8")
-API_JS = (WEB / "static" / "api.js").read_text(encoding="utf-8")
+APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
+API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
 
 
 def agent_js():
-    return (WEB / "static" / "agent.js").read_text(encoding="utf-8")
+    return (WEB / "static" / "js" / "pages" / "agent.js").read_text(encoding="utf-8")
 
 
 def api_block(name):
@@ -22,7 +22,7 @@ def test_the_page_is_in_the_shell_under_ai():
     for marker in (
         'id="nav-agent"', 'data-nav="agent"', 'id="agent-content"', 'id="agent-status"', 'id="agent-tab-soul"',
         'id="agent-tab-skills"', 'id="agent-soul-text"', 'id="agent-soul-save"', 'id="agent-skill-list"',
-        'id="agent-skill-form"', 'id="agent-history"', 'id="agent-prompt"', "/static/agent.js", "/static/css/agent.css",
+        'id="agent-skill-form"', 'id="agent-history"', 'id="agent-prompt"', "/static/js/pages/agent.js", "/static/css/agent.css",
     ):
         assert marker in INDEX, marker
     group = INDEX[INDEX.index('class="sidebar-title">AI</span>'): INDEX.index('class="sidebar-title">Connections</span>')]
@@ -30,7 +30,7 @@ def test_the_page_is_in_the_shell_under_ai():
 
 
 def test_the_page_is_loaded_before_the_app_and_guards_unsaved_edits():
-    assert INDEX.index("/static/agent.js") < INDEX.index("/static/app.js")
+    assert INDEX.index("/static/js/pages/agent.js") < INDEX.index("/static/js/shell/app.js")
     assert "'agent'" in APP_JS and "new AgentManager(this)" in APP_JS
     assert "agentManager.load()" in APP_JS and "agentManager.confirmLeave()" in APP_JS
     js = agent_js()
@@ -83,7 +83,7 @@ def test_colours_come_from_theme_tokens():
 
 
 def test_the_audit_page_knows_agent_changes():
-    audit = (WEB / "static" / "audit.js").read_text(encoding="utf-8")
+    audit = (WEB / "static" / "js" / "pages" / "audit.js").read_text(encoding="utf-8")
     assert "agent: 'Agent'" in audit  # the row label
     assert "['agent', 'Agent'" in audit  # its filter button
 

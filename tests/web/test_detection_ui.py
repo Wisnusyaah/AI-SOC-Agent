@@ -5,9 +5,9 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
 INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-APP_JS = (WEB / "static" / "app.js").read_text(encoding="utf-8")
-API_JS = (WEB / "static" / "api.js").read_text(encoding="utf-8")
-DETECTIONS_JS = (WEB / "static" / "detections.js").read_text(encoding="utf-8")
+APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
+API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
+DETECTIONS_JS = (WEB / "static" / "js" / "pages" / "detections.js").read_text(encoding="utf-8")
 DETECTIONS_CSS = (WEB / "static" / "css" / "detections.css").read_text(encoding="utf-8")
 
 
@@ -15,14 +15,14 @@ def test_the_page_is_in_the_shell():
     for marker in (
         'id="nav-detection"', 'data-nav="detection"', 'id="detection-content"', 'id="detection-segments"',
         'id="detection-table"', 'id="detection-detail"', 'id="detection-refresh"', 'id="detection-filter"',
-        "/static/detections.js", "/static/css/detections.css",
+        "/static/js/pages/detections.js", "/static/css/detections.css",
     ):
         assert marker in INDEX, marker
     assert INDEX.index('id="nav-sessions"') < INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"')
 
 
 def test_the_page_is_loaded_before_the_app_and_registered():
-    assert INDEX.index("/static/detections.js") < INDEX.index("/static/app.js")
+    assert INDEX.index("/static/js/pages/detections.js") < INDEX.index("/static/js/shell/app.js")
     assert "'detection'" in APP_JS and "new DetectionsManager(this)" in APP_JS
     assert "detectionsManager.load()" in APP_JS and "detectionsManager.stop()" in APP_JS
 

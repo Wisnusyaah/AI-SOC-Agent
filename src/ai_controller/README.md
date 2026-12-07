@@ -15,16 +15,16 @@ Open `https://localhost:8081`. The certificate is self-signed, so the browser wa
 
 | Page | Code |
 | --- | --- |
-| Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes_detections.py`, `src/triage/detections.py`, `web/static/detections.js` |
-| Triage: poller and worker controls, pipeline, queue | `web/routes_triage.py`, `web/static/triage.js`, `src/triage/` |
-| Sessions: a chat with the AI and the Falcon read tools | `agent_executor.py`, `session_manager.py`, `web/server.py`, `web/static/sessions.js`, `terminal.js` |
-| Agent: edit soul and skills, history | `web/routes_agent.py`, `src/triage/agent_files.py`, `web/static/agent.js` |
-| AI provider, MCP | `web/routes_llm.py`, `web/routes_mcp.py`, `openwebui_mcp.py`, `web/static/settings.js` |
-| Integrations (Falcon) | `web/routes_integrations.py`, `web/static/integrations_settings.js` |
-| Cost | `usage.py`, `web/routes_usage.py`, `web/static/cost.js` |
+| Detection: every alert with its Falcon, pipeline and agent status; filter, search, triage again | `web/routes_detections.py`, `src/triage/detections.py`, `web/static/js/pages/detections.js` |
+| Triage: poller and worker controls, pipeline, queue | `web/routes_triage.py`, `web/static/js/pages/triage.js`, `src/triage/` |
+| Sessions: a chat with the AI and the Falcon read tools | `agent_executor.py`, `session_manager.py`, `web/server.py`, `web/static/js/shell/sessions.js`, `terminal.js` (same folder) |
+| Agent: edit soul and skills, history | `web/routes_agent.py`, `src/triage/agent_files.py`, `web/static/js/pages/agent.js` |
+| AI provider, MCP | `web/routes_llm.py`, `web/routes_mcp.py`, `openwebui_mcp.py`, `web/static/js/pages/settings.js` |
+| Integrations (Falcon) | `web/routes_integrations.py`, `web/static/js/pages/integrations_settings.js` |
+| Cost | `usage.py`, `web/routes_usage.py`, `web/static/js/pages/cost.js` |
 | Audit, Reports | `web/audit_log.py`, `web/routes_audit.py`, `web/reports.py`, `web/routes_reports.py` |
 | Sign-in and the console account | `web/auth.py`, `web/routes_auth.py`, `web/routes_operators.py` |
-| Setup wizard | `web/setup_wizard.py`, `web/routes_setup.py`, `web/static/setup.js` |
+| Setup wizard | `web/setup_wizard.py`, `web/routes_setup.py`, `web/static/js/pages/setup.js` |
 
 The styles are in `web/static/css/` (see its [README](web/static/css/README.md)).
 
