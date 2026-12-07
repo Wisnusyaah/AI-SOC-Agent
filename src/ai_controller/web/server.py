@@ -266,7 +266,6 @@ def uvicorn_reload_kwargs(root: Path) -> dict:
             "*.css",
             "*.html",
             "*.map",
-            str(root / "src" / "ai_controller" / "logs"),
             str(web_dir / "static"),
             str(web_dir / "templates"),
         ],

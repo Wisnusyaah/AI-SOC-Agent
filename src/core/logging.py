@@ -81,10 +81,7 @@ def configure_logging(config: Optional[LoggingConfig] = None) -> None:
     # Dedicated logging for ai_controller components
     # ------------------------------------------------------------------
     try:
-        from pathlib import Path
-
-        core_dir = Path(__file__).resolve().parent
-        ai_controller_logs_dir = core_dir.parent / "ai_controller" / "logs"
+        ai_controller_logs_dir = os.path.join(log_dir, "ai_controller")
         os.makedirs(ai_controller_logs_dir, exist_ok=True)
 
         ai_logger = logging.getLogger("sami.ai_controller")
