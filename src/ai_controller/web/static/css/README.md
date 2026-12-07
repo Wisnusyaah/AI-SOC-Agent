@@ -1,6 +1,6 @@
 # CSS
 
-Styles of the web console, split by purpose. `style.css` (one level up) holds what is left over from the original single file.
+Styles of the web console, split by purpose.
 
 ## Files, in the order `index.html` loads them
 
