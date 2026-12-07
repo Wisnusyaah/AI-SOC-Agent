@@ -105,3 +105,15 @@ def test_the_list_carries_the_resolution_next_to_the_status():
     out = tools_edr.list_detections(client=_Client(_detection(closed)))["detections"][0]
     assert (out["status"], out["resolution"]) == ("closed", "false_positive")
     assert tools_edr.list_detections(client=_Client(_detection(FALCON_ALERT)))["detections"][0]["resolution"] is None
+
+
+def test_the_list_names_the_parent_and_grandparent_processes():
+    out = tools_edr.list_detections(client=_Client(_detection(FALCON_ALERT)))["detections"][0]
+    assert out["parent"] == {"name": "winword.exe"}
+    assert out["grandparent"] == {"name": "explorer.exe"}
+
+
+def test_the_list_says_none_when_falcon_names_no_parent():
+    for raw in ({}, {"parent_details": None, "grandparent_details": "?"}, {"parent_details": {"filename": ""}}):
+        out = tools_edr.list_detections(client=_Client(_detection(raw)))["detections"][0]
+        assert out["parent"] is None and out["grandparent"] is None, raw

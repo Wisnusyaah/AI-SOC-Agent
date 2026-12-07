@@ -76,6 +76,7 @@ def _fill(store: DetectionStore, queue: JobQueue) -> None:
                resolution="false_positive"),
         _alert(1007, "WIN-OPS-017", "Medium", "Koneksi keluar ke domain baru", "curl.exe https://example.test", 360),
     ]
+    triaged[0].update(parent={"name": "EXCEL.EXE"}, grandparent={"name": "explorer.exe"})
     repeat = {**triaged[0], "id": "ldt:demo-aid:1101"}
     store.ingest(triaged + [repeat])
     queue.enqueue_new()

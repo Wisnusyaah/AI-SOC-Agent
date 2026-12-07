@@ -113,3 +113,8 @@ def test_the_detail_has_four_tabs_and_keeps_the_chosen_one():
 
 def test_the_detail_is_loaded_before_the_list():
     assert INDEX.index("/static/js/pages/detection_detail.js") < INDEX.index("/static/js/pages/detections.js")
+
+
+def test_the_alert_tab_draws_the_process_chain_when_the_names_are_stored():
+    for marker in ("Process chain", "payload.grandparent", "payload.parent", "processChain("):
+        assert marker in DETECTIONS_JS, marker

@@ -48,6 +48,13 @@ def _hostname(detection: Any) -> Optional[str]:
     return device.get("hostname") if isinstance(device, dict) else None
 
 
+def _ancestor(detection: Any, key: str) -> Optional[Dict[str, str]]:
+    """The name of the parent or grandparent process (``key`` is the Falcon block), if the alert names one."""
+    block = (getattr(detection, "raw", None) or {}).get(key)
+    name = block.get("filename") if isinstance(block, dict) else None
+    return {"name": str(name)} if name else None
+
+
 def _falcon_status(detection: Any) -> Optional[str]:
     """Falcon's own status for the alert (new, in_progress, reopened, closed)."""
     status = (getattr(detection, "raw", None) or {}).get("status")
@@ -234,6 +241,8 @@ def list_detections(
                     "severity": d.severity,
                     "description": d.description,
                     "file_hash": d.file_hash,
+                    "parent": _ancestor(d, "parent_details"),
+                    "grandparent": _ancestor(d, "grandparent_details"),
                     "process": {
                         "pid": d.process.pid,
                         "name": d.process.name,

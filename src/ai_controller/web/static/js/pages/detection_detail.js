@@ -222,10 +222,29 @@ class DetectionDetail {
     // -- alert tab ---------------------------------------------------------
     alertTab(host, detail) {
         host.append(this.section('Status', this.statuses(detail)));
+        const chain = this.processChain(detail.payload || {});
+        if (chain) host.append(this.section('Process chain', chain));
         host.append(this.section('Alert', this.facts(detail, detail.payload || {})));
         const id = this.node('p', 'page-note det-id');
         id.append(document.createTextNode('Falcon composite ID '), this.node('code', null, detail.id));
         host.append(id);
+    }
+
+    /* Grandparent, parent, then the process that raised the alert. Alerts stored before the names were kept
+     * have none, and then there is no chain to draw. */
+    processChain(payload) {
+        const ancestors = [['grandparent', payload.grandparent], ['parent', payload.parent]]
+            .filter(([, process]) => process && process.name);
+        if (!ancestors.length) return null;
+        const list = this.node('ol', 'det-chain');
+        const add = (name, role, last) => {
+            const item = this.node('li', last ? 'is-alert' : null);
+            item.append(this.node('code', null, name), this.node('span', null, role));
+            list.append(item);
+        };
+        ancestors.forEach(([role, process]) => add(process.name, role, false));
+        add((payload.process || {}).name || 'unknown process', 'raised the alert', true);
+        return list;
     }
 
     /* Three separate lines, because they can disagree: Falcon says false positive while the agent says suspicious. */
