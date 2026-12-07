@@ -1,5 +1,6 @@
 """Static UI shell: toasts, navigation, theme, and what was removed."""
 
+import re
 from pathlib import Path
 from src.ai_controller.web.page_loader import render_template
 
@@ -42,11 +43,20 @@ def test_removed_features_are_gone_from_the_shell():
         assert not (WEB / "static" / gone).exists(), gone
 
 
-def test_detection_is_a_menu_next_to_triage():
+def test_sidebar_has_the_v2_entries():
     html = render_template("index.html")
-    work = html[html.index('class="sidebar-title">Work</span>'): html.index('class="sidebar-title">AI</span>')]
-    for nav in ("nav-sessions", "nav-detection", "nav-triage"):
-        assert f'id="{nav}"' in work, nav
+    side = html[html.index('<aside class="sidebar">'): html.index("</aside>")]
+    assert re.findall(r'id="(nav-[a-z]+)"', side) == [
+        "nav-detection", "nav-triage", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
+    tabs = html[html.index('id="settings-tabs"'):]
+    for nav in ("llm", "mcp", "integrations", "general", "appearance", "operators", "audit", "reports", "setup"):
+        assert f'id="nav-{nav}"' in tabs, nav
+
+
+def test_the_settings_tabs_are_wired():
+    app_js = APP_JS.read_text(encoding="utf-8")
+    assert "getElementById('settings-tabs')" in app_js
+    assert "SETTINGS_SECTIONS" in app_js
 
 
 def test_triage_is_the_landing_page():
@@ -157,12 +167,8 @@ def test_appearance_theme_system_is_wired():
     assert 'id="appearance-theme-b"' in html
     assert 'id="appearance-theme-system"' in html
     assert 'class="sidebar-title">Work</span>' in html
-    assert 'class="sidebar-title">AI</span>' in html
-    assert 'class="sidebar-title">Connections</span>' in html
-    assert 'class="sidebar-title">Insight</span>' in html
-    assert 'class="sidebar-title">Preferences</span>' in html
-    assert html.index('class="sidebar-title">Insight</span>') < html.index('class="sidebar-title">Preferences</span>')
-    assert 'class="sidebar-title">System</span>' not in html
+    assert 'class="sidebar-title">System</span>' in html
+    assert html.index('class="sidebar-title">Work</span>') < html.index('class="sidebar-title">System</span>')
     assert 'id="nav-sessions"' in html
     assert 'id="nav-llm"' in html
     assert 'id="nav-mcp"' in html

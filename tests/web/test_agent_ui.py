@@ -19,15 +19,15 @@ def api_block(name):
     return API_JS[start: API_JS.index("\n    }\n", start)]
 
 
-def test_the_page_is_in_the_shell_under_ai():
+def test_the_page_is_in_the_shell_under_system():
     for marker in (
         'id="nav-agent"', 'data-nav="agent"', 'id="agent-content"', 'id="agent-status"', 'id="agent-tab-soul"',
         'id="agent-tab-skills"', 'id="agent-soul-text"', 'id="agent-soul-save"', 'id="agent-skill-list"',
         'id="agent-skill-form"', 'id="agent-history"', 'id="agent-prompt"', "/static/js/pages/agent.js", "/static/css/agent.css",
     ):
         assert marker in INDEX, marker
-    group = INDEX[INDEX.index('class="sidebar-title">AI</span>'): INDEX.index('class="sidebar-title">Connections</span>')]
-    assert group.index('id="nav-llm"') < group.index('id="nav-agent"')
+    group = INDEX[INDEX.index('class="sidebar-title">System</span>'): INDEX.index("</aside>")]
+    assert 'id="nav-agent"' in group
 
 
 def test_the_page_is_loaded_before_the_app_and_guards_unsaved_edits():

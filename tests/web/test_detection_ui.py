@@ -19,7 +19,7 @@ def test_the_page_is_in_the_shell():
         "/static/js/pages/detections.js", "/static/css/detections.css",
     ):
         assert marker in INDEX, marker
-    assert INDEX.index('id="nav-sessions"') < INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"')
+    assert INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"') < INDEX.index('id="nav-sessions"')
 
 
 def test_the_page_is_loaded_before_the_app_and_registered():

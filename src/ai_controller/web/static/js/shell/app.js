@@ -1,6 +1,9 @@
 // AI Controller Main Application
 // Orchestrates all components
 
+/* Sections reached through the Settings entry: they share one tab bar. */
+const SETTINGS_SECTIONS = ['settings', 'mcp', 'operators', 'audit', 'reports'];
+
 class AIController {
     constructor() {
         // Core state
@@ -74,17 +77,16 @@ class AIController {
     }
     
     setupEventListeners() {
-        const sidebar = document.querySelector('.sidebar');
-        if (sidebar) {
-            sidebar.addEventListener('click', (event) => {
-                const item = event.target.closest('.nav-item[data-nav]');
-                if (!item) return;
-                if (item.dataset.settingsPage) {
-                    this.activeSettingsPage = item.dataset.settingsPage;
-                }
-                this.setActiveSection(item.dataset.nav);
-            });
-        }
+        const onNav = (event) => {
+            const item = event.target.closest('.nav-item[data-nav]');
+            if (!item) return;
+            if (item.id === 'nav-settings') this.activeSettingsPage = 'llm';
+            if (item.dataset.settingsPage) this.activeSettingsPage = item.dataset.settingsPage;
+            this.setActiveSection(item.dataset.nav);
+        };
+        [document.querySelector('.sidebar'), document.getElementById('settings-tabs')].forEach((menu) => {
+            if (menu) menu.addEventListener('click', onNav);
+        });
         const readinessAction = document.getElementById('mcp-readiness-action');
         if (readinessAction) {
             readinessAction.addEventListener('click', () => this.openMCPReadinessAction());
@@ -411,7 +413,7 @@ class AIController {
         this.activeSection = section;
         this.syncNav();
 
-        const tabbed = ['sessions', 'cost'];
+        const tabbed = ['sessions', 'cost', ...SETTINGS_SECTIONS];
         const tabsContainer = document.getElementById('tabs-container');
         if (tabsContainer) {
             tabsContainer.style.display = tabbed.includes(section) ? '' : 'none';
@@ -420,6 +422,8 @@ class AIController {
         const costGroup = document.getElementById('cost-tab-group');
         if (sessionsGroup) sessionsGroup.style.display = section === 'sessions' ? 'flex' : 'none';
         if (costGroup) costGroup.style.display = section === 'cost' ? 'flex' : 'none';
+        const settingsTabs = document.getElementById('settings-tabs');
+        if (settingsTabs) settingsTabs.style.display = SETTINGS_SECTIONS.includes(section) ? 'flex' : 'none';
 
         this.syncHeaderActions(section);
 
@@ -507,7 +511,9 @@ class AIController {
     syncNav() {
         document.querySelectorAll('.nav-item[data-nav]').forEach((item) => {
             let on = item.dataset.nav === this.activeSection;
-            if (on && item.dataset.settingsPage) {
+            if (item.id === 'nav-settings') {
+                on = SETTINGS_SECTIONS.includes(this.activeSection);
+            } else if (on && item.dataset.settingsPage) {
                 on = item.dataset.settingsPage === this.activeSettingsPage;
             }
             item.classList.toggle('active', on);

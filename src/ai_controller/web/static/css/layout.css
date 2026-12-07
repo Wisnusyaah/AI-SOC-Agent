@@ -49,7 +49,8 @@
     color: var(--color-text);
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 10px;
     cursor: pointer;
     font-size: 13px;
     font-family: inherit;
@@ -66,8 +67,48 @@
     color: var(--color-text-strong);
 }
 
-.nav-label {
-    margin-left: 4px;
+.nav-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+}
+
+.sidebar .nav-item {
+    min-height: 40px;
+    color: var(--color-text-muted);
+}
+
+.sidebar .nav-item.active {
+    color: var(--color-text-strong);
+    font-weight: 600;
+}
+
+.sidebar .nav-item.active .nav-icon {
+    color: var(--color-link);
+}
+
+.nav-item .health-dot {
+    margin-left: auto;
+}
+
+.settings-tabs {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-right: 0;
+}
+
+.settings-tabs .nav-item {
+    width: auto;
+    margin-bottom: 0;
+    padding: 6px 12px;
+    color: var(--color-text-muted);
+}
+
+.settings-tabs .nav-item.active {
+    color: var(--color-text-strong);
 }
 
 .main-panel {
