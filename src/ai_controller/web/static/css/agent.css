@@ -90,3 +90,15 @@ textarea.agent-input { width: 100%; resize: vertical; line-height: 1.5; }
     .agent-split { flex-direction: column; }
     .agent-list, .agent-main { flex-basis: auto; width: 100%; }
 }
+
+/* The skill list and the form sit on their own cards. */
+.agent-list,
+.agent-form {
+    padding: 16px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.agent-panel { border-radius: var(--radius-lg); }

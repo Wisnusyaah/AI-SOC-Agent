@@ -234,7 +234,7 @@ header h1 {
 }
 
 .session-header {
-    background: var(--color-surface);
+    background: var(--header-bg, var(--color-surface));
     border-bottom: 1px solid var(--color-border);
     padding: 12px 20px;
     display: flex;
@@ -270,3 +270,6 @@ header h1 {
     padding: 20px;
     color: var(--color-danger-text);
 }
+
+/* The glow at the top of a page, for the themes that have one. */
+.main-panel { background-image: var(--page-glow, none); }

@@ -80,3 +80,11 @@
     color: var(--color-text);
     font-size: 13px;
 }
+
+.cost-card {
+    padding: 18px 20px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.cost-metric { font-size: 26px; font-weight: 700; }

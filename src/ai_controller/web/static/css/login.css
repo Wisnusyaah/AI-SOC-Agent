@@ -86,3 +86,5 @@ body.login-page {
     font-size: 13px;
     color: var(--color-danger-text);
 }
+
+body.login-page { background-image: var(--page-glow, none); }

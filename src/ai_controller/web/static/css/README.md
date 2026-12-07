@@ -15,7 +15,9 @@ Styles of the web console, split by purpose.
 | `status.css` | Status badges (pending, running, completed, failed, stopped) |
 | `terminal.css` | Chat terminal output and the command input |
 | `modal.css` | Dialogs |
-| `settings.css` | Settings pages and forms, the appearance picker |
+| `settings.css` | Settings pages and forms |
+| `integrations.css` | The Integrations page |
+| `appearance.css` | The theme picker |
 | `toast.css` | Toasts, bottom right |
 | `scrollbar.css` | Scrollbars |
 | `cost.css` | The Cost page |
