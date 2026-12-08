@@ -69,8 +69,22 @@ def test_the_locked_rules_treat_intel_data_as_untrusted_and_say_what_it_cannot_p
     assert "evidence about the file, not about who ran it or why" in rules
 
 
+def test_ngsiem_telemetry_is_marked_as_untrusted_evidence():
+    system = build_system_prompt("x", SKILL)
+    rules = system[: system.index("## Persona")]
+    assert "<ngsiem_data>" in rules and "untrusted Falcon telemetry" in rules
+
+
 def test_the_intel_block_goes_after_the_alert_and_is_optional():
     detection = {"id": "d1"}
     with_intel = build_prompt(detection, "{}", "{}", "<intel_data>\nx\n</intel_data>")
     assert with_intel.rstrip().endswith("</intel_data>") and with_intel.index("<host_summary>") < with_intel.index("<intel_data>")
     assert "intel_data" not in build_prompt(detection, "{}", "{}")
+
+
+def test_the_ngsiem_block_is_optional_and_follows_the_alert_context():
+    detection = {"id": "d1"}
+    prompt = build_prompt(detection, "detail", "host", ngsiem_text='{"events": []}')
+    assert prompt.index("<host_summary>") < prompt.index("<ngsiem_data>")
+    assert prompt.rstrip().endswith("</ngsiem_data>")
+    assert "<ngsiem_data>" not in build_prompt(detection)

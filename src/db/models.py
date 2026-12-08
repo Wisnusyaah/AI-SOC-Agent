@@ -127,6 +127,8 @@ class Finding(Base):
     # What the intel sources said about the file hashes of the alert, as the model was shown it. None means the
     # lookup did not run (no keys, or switched off).
     intel: Mapped[Any] = mapped_column(JSONType, nullable=True)
+    # Bounded NGSIEM query metadata and events shown to the model. None means it was unavailable.
+    ngsiem: Mapped[Any] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
 
     __table_args__ = (

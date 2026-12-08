@@ -309,7 +309,14 @@ def _save_edr(action: str, values: Dict[str, Any]) -> Dict[str, Any]:
             "api_key": client_id,
             "timeout_seconds": int(existing.get("timeout_seconds") or 30),
             "verify_ssl": verify_ssl,
-            "additional_params": {"client_secret": client_secret},
+            "additional_params": {
+                **{
+                    key: value
+                    for key, value in existing_params.items()
+                    if key != "client_secret"
+                },
+                "client_secret": client_secret,
+            },
         },
     )
     _mark("edr", {"edr": "falcon", "falcon_cloud": cloud}, skipped=False)

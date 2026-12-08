@@ -88,6 +88,9 @@ def test_existing_password_is_not_gated(tmp_path, monkeypatch):
 
 def test_wizard_reaches_configured_sections(tmp_path, monkeypatch):
     client, config_path = _fresh_client(tmp_path, monkeypatch)
+    initial = json.loads(config_path.read_text(encoding="utf-8"))
+    initial["edr"]["additional_params"]["ngsiem_repository"] = "tenant_repo"
+    config_path.write_text(json.dumps(initial), encoding="utf-8")
     assert client.post("/api/setup/steps/welcome", json={"action": "next", "values": {}}).status_code == 200
 
     security = client.post(
@@ -144,6 +147,7 @@ def test_wizard_reaches_configured_sections(tmp_path, monkeypatch):
     assert saved["edr"]["base_url"] == "https://api.eu-1.crowdstrike.com"
     assert saved["edr"]["api_key"] == "falcon-test-client-id"
     assert saved["edr"]["additional_params"]["client_secret"] == "falcon-test-client-secret"
+    assert saved["edr"]["additional_params"]["ngsiem_repository"] == "tenant_repo"
     assert saved["edr"]["verify_ssl"] is True
     assert saved["mcp"]["host"] == "0.0.0.0"
     assert saved["mcp"]["tls"] is False

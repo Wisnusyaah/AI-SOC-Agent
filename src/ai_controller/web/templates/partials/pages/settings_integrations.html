@@ -29,7 +29,7 @@
                                 </div>
                                 <div id="integration-configure-host">
                                     <div id="integration-configure-edr" hidden>
-                                        <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with only <strong>Alerts: Read</strong> and <strong>Hosts: Read</strong>. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
+                                        <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with <strong>Alerts: Read</strong>, <strong>Hosts: Read</strong>, and <strong>NGSIEM: Read</strong> + <strong>NGSIEM: Write</strong> for bounded telemetry searches. NGSIEM Write only starts or stops a query job; it does not change endpoints, alerts, or telemetry. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
                                         <form id="edr-form" autocomplete="off" novalidate>
                                             <div class="settings-field">
                                                 <label for="edr-cloud">Falcon cloud</label>

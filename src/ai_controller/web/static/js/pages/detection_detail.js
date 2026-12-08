@@ -1,8 +1,8 @@
-/* The detail panel of the Detection page, in four tabs. Verdict and next steps come first; the alert itself,
- * the hash lookups and what the agent did are one tab away. Every value that came from an alert or a model is
+/* The detail panel of the Detection page. Verdict and next steps come first; the alert itself,
+ * NGSIEM search, hash lookups and what the agent did are one tab away. Every value from Falcon or the model is
  * put on the page with textContent. Labels and constants shared with the list are in detections.js. */
 
-const DET_TABS = [['checks', 'Checks'], ['alert', 'Alert'], ['intel', 'Intel hash'], ['trace', 'Agent trace']];
+const DET_TABS = [['checks', 'Checks'], ['alert', 'Alert'], ['ngsiem', 'NGSIEM'], ['intel', 'Intel hash'], ['trace', 'Agent trace']];
 
 /* What still lacks proof comes first: mandatory checks, then the others, then the proven ones. */
 function detOrderChecks(checks) {
@@ -51,6 +51,7 @@ class DetectionDetail {
         const body = this.node('div', 'det-tab-body');
         body.setAttribute('role', 'tabpanel');
         if (this.tab === 'alert') this.alertTab(body, detail);
+        else if (this.tab === 'ngsiem') this.ngsiemTab(body, detail);
         else if (this.tab === 'intel') this.intelTab(body, detail);
         else if (this.tab === 'trace') this.traceTab(body, detail);
         else this.checksTab(body, detail);
@@ -301,6 +302,67 @@ class DetectionDetail {
         }
         this.renderIntel(host, detail.finding);
         host.append(this.node('p', 'page-note det-footnote', '"Not found" or "clean" never counts as proof that a file is allowed.'));
+    }
+
+    // -- NGSIEM tab --------------------------------------------------------
+    ngsiemTab(host, detail) {
+        const finding = detail.finding || {};
+        const search = finding.ngsiem;
+        if (!search) {
+            host.append(this.node('p', 'page-note', 'No NGSIEM search record is stored for this alert.'));
+            return;
+        }
+
+        host.append(this.node('p', 'page-note', `Search status: ${search.status || 'unknown'}`));
+        if (search.query_source === 'llm' && search.query) {
+            host.append(this.node('p', 'page-note', 'CQL proposed by the triage LLM and validated by the backend.'));
+        }
+        if (search.error) host.append(this.node('p', 'page-status is-error', search.error));
+        if (search.reason) host.append(this.node('p', 'page-note', search.reason));
+        if (search.repository) host.append(this.node('p', 'page-note', `NGSIEM repository: ${search.repository}`));
+        if (search.query) {
+            const query = document.createElement('details');
+            query.className = 'det-answer';
+            const summary = this.node('summary', null, 'CQL query');
+            const code = document.createElement('pre');
+            code.textContent = String(search.query);
+            query.append(summary, code);
+            host.append(query);
+        }
+        if (search.start || search.end) {
+            host.append(this.node('p', 'page-note', `Time range: ${search.start || '—'} to ${search.end || '—'}`));
+        }
+        if (search.event_count != null) {
+            host.append(this.node('p', 'page-note', `Events matched: ${search.event_count}`));
+        }
+        if (search.costs && Object.keys(search.costs).length) {
+            host.append(this.node('p', 'page-note', `Query costs: ${JSON.stringify(search.costs)}`));
+        }
+        if (Array.isArray(search.warnings) && search.warnings.length) {
+            host.append(this.node('p', 'page-note', `Warnings: ${search.warnings.map(String).join('; ')}`));
+        }
+
+        const events = Array.isArray(search.events) ? search.events : [];
+        if (!events.length) {
+            host.append(this.node('p', 'page-note', 'No matching telemetry events were returned.'));
+            return;
+        }
+        const list = this.node('ol', 'det-list');
+        events.forEach((event, index) => {
+            const details = document.createElement('details');
+            details.className = 'det-answer';
+            const summary = this.node('summary', null, `Event ${index + 1}`);
+            const pre = document.createElement('pre');
+            pre.textContent = JSON.stringify(event, null, 2);
+            details.append(summary, pre);
+            const item = this.node('li');
+            item.append(details);
+            list.append(item);
+        });
+        host.append(this.section('Telemetry events', list));
+        if (search.events_truncated) {
+            host.append(this.node('p', 'page-note det-footnote', 'Only a bounded subset of matching events is stored.'));
+        }
     }
 
     /* What the intel sources said about the file hashes, as the model was shown it. Text only. */

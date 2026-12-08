@@ -51,7 +51,9 @@ def test_no_edr_block_gives_no_client():
     assert _init_edr_client(SamiConfig(logging=LoggingConfig()), LOG) is None
 
 
-READ_TOOLS = ("list_detections", "get_detection_details", "list_endpoints", "get_endpoint_summary")
+READ_TOOLS = (
+    "list_detections", "get_detection_details", "list_endpoints", "get_endpoint_summary", "search_ngsiem"
+)
 
 
 def test_server_builds_without_falcon_and_has_no_tools():
@@ -60,7 +62,7 @@ def test_server_builds_without_falcon_and_has_no_tools():
     assert built.server.tools == {}
 
 
-def test_server_with_falcon_offers_exactly_the_four_read_tools():
+def test_server_with_falcon_offers_the_four_edr_tools_and_ngsiem_search():
     built = build_mcp_server(_config())
     assert built.integrations["edr"] is True
     assert sorted(built.server.tools) == sorted(READ_TOOLS)

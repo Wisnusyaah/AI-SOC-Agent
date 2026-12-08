@@ -27,3 +27,10 @@ def test_theme_m_can_be_chosen():
     script = (WEB / "static/js/core/theme.js").read_text(encoding="utf-8")
     assert "'m'" in script.split("MODES = ")[1].split("\n")[0]
     assert 'value="m"' in render_template("index.html")
+
+
+def test_theme_m_is_the_first_visit_default():
+    script = (WEB / "static/js/core/theme.js").read_text(encoding="utf-8")
+    assert "const DEFAULT_MODE = 'm'" in script
+    for name in ("index.html", "login.html", "setup.html"):
+        assert "var mode = 'm';" in render_template(name), name

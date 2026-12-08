@@ -61,6 +61,19 @@ def test_the_controls_are_in_the_page_and_wired():
     assert "window.confirm(" in TRIAGE_JS  # starting the worker spends tokens: ask first when alerts are waiting
 
 
+def test_pipeline_summary_precedes_responsive_controls_and_switches_are_accessible():
+    block = INDEX[INDEX.index('id="triage-content"'):]
+    block = block[: block.index('id="audit-content"')]
+    assert block.index('id="triage-pipeline"') < block.index('id="triage-controls"')
+    assert 'id="triage-pipeline-state"' in block
+    assert "button.replaceChildren(" in TRIAGE_JS
+    assert "setAttribute('role', 'switch')" in TRIAGE_JS
+    assert "setAttribute('aria-checked'," in TRIAGE_JS
+    assert "triage-arrow" not in TRIAGE_JS
+    assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in TRIAGE_CSS
+    assert "@media (max-width: 760px)" in TRIAGE_CSS
+
+
 def test_colours_come_from_theme_tokens():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", TRIAGE_CSS), "use var(--color-*) so every theme works"
 

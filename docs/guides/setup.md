@@ -60,15 +60,19 @@ Other places that can hold secrets, outside this protection: the `DATABASE_URL` 
 
 Create the API client in the Falcon console under **Support and resources → API clients and keys**. Grant only the scopes you need:
 
-SamiGPT only reads, so two scopes are enough:
+The alerts and hosts integration uses two read scopes. Automatic NGSIEM triage also needs its read scope and the write scope used to create/stop a search job. That write scope does not change endpoint, alert, or telemetry data.
 
 | Scope | Needed for |
 | --- | --- |
 | Alerts: Read | `list_detections`, `get_detection_details` |
 | Hosts: Read | `list_endpoints`, `get_endpoint_summary` |
+| NGSIEM: Read | Read query job status and search results |
+| NGSIEM: Write | Start or stop a query job |
 
-Do not grant any Write scope: nothing in SamiGPT uses it.
+Do not grant other Write scopes.
 
 Only endpoint alerts are read by default (`product:'epp'`). To change that, set `edr.additional_params.alert_filter` to another FQL expression, or `""` for everything.
 
 The client ID goes in `edr.api_key`, the secret in `edr.additional_params.client_secret`, and `edr.base_url` is your cloud's API URL (`https://api.crowdstrike.com` for US-1, `https://api.us-2.crowdstrike.com`, `https://api.eu-1.crowdstrike.com`). The easiest way to enter or change them is **Integrations → CrowdStrike Falcon → Configure**: pick the cloud, paste the client ID and secret, and press **Save and test**. It saves to `config.json`, keeps a masked secret as it is when you only change something else, and tries to authenticate straight away. No restart is needed. Use **Test connection** on the card to check again later.
+
+NGSIEM searches use `edr.additional_params.ngsiem_repository` (default: `base_sensor`). Set it in `config.json` if your tenant uses a different repository.

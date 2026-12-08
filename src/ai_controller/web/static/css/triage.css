@@ -1,120 +1,157 @@
 /* Triage page. Colours come from the theme tokens only. */
 
-.page-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-left: auto;
+.triage-header {
+    align-items: flex-start;
 }
 
-.page-actions .page-caption {
-    margin: 0;
-}
-
-/* Pipeline: Detections -> Queued -> Running -> Findings / Failed */
-.triage-pipeline {
-    display: flex;
+.triage-page-actions {
     flex-wrap: wrap;
-    align-items: stretch;
-    gap: 8px;
+    align-items: center;
+}
+
+.triage-search-wrap {
+    position: relative;
+}
+
+.triage-search-wrap .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.triage-pipeline-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.triage-pipeline-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+}
+
+.triage-pipeline-status.is-running {
+    color: var(--color-success-text);
+    border-color: var(--color-success-border);
+    background: var(--color-success-bg);
+}
+
+.triage-pipeline-status.is-running .triage-pipeline-status-dot {
+    background: var(--color-success);
+}
+
+.triage-pipeline-status.is-stopped .triage-pipeline-status-dot {
+    background: var(--color-text-muted);
+}
+
+.triage-pipeline-status.is-unknown {
+    color: var(--color-warning-text);
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+}
+
+.triage-pipeline-status.is-unknown .triage-pipeline-status-dot {
+    background: var(--color-warning);
+}
+
+.triage-pipeline {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
 }
 
 .triage-step {
-    flex: 1 1 120px;
-    min-width: 110px;
+    min-width: 0;
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 14px 18px;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-top: 3px solid var(--color-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
 }
 
-.triage-step.is-waiting { border-top-color: var(--color-info); }
-.triage-step.is-active { border-top-color: var(--color-accent); }
-.triage-step.is-good { border-top-color: var(--color-success); }
-.triage-step.is-bad { border-top-color: var(--color-danger); }
+.triage-step-icon {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius);
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.triage-step.is-queued .triage-step-icon { color: var(--color-info); }
+.triage-step.is-running .triage-step-icon { color: var(--color-accent); }
+.triage-step.is-findings .triage-step-icon { color: var(--color-success-text); background: var(--color-success-bg); }
+.triage-step.is-failed .triage-step-icon { color: var(--color-danger-text); background: var(--color-danger-bg); }
+
+.triage-step-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
 
 .triage-step-value {
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.1;
     color: var(--color-text-strong);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
 }
 
 .triage-step-label {
-    font-size: 11px;
+    color: var(--color-text);
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
 }
 
 .triage-step-hint {
-    font-size: 12px;
+    overflow: hidden;
     color: var(--color-text-muted);
-}
-
-.triage-arrow {
-    align-self: center;
-    color: var(--color-text-muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .triage-note {
-    flex-basis: 100%;
-}
-
-/* Queue table */
-.triage-list {
-    min-width: 0;
-}
-
-.triage-queue-title {
+    grid-column: 1 / -1;
     margin: 0;
-    font-size: 14px;
-    color: var(--color-text-strong);
 }
 
-.triage-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-    color: var(--tone-text, var(--color-text));
-    background: var(--tone-bg, var(--color-muted-bg));
-}
-
-.triage-badge.job-queued { --tone-text: var(--color-info-text); --tone-bg: var(--color-info-bg); }
-.triage-badge.job-running { --tone-text: var(--color-text-strong); --tone-bg: var(--color-accent); }
-.triage-badge.job-failed { --tone-text: var(--color-danger-text); --tone-bg: var(--color-danger-bg); }
-
-.triage-mono {
-    font-family: var(--font-mono);
-    font-size: 12px;
-}
-
-@media (max-width: 1100px) {
-    .triage-arrow { display: none; }
-}
-
-/* Poller and worker controls */
 .triage-controls {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
 }
 
 .triage-control {
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 18px 20px;
+    gap: 12px;
+    padding: 16px 18px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -124,28 +161,37 @@
 .triage-control-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 16px;
 }
 
-.triage-control-head h3 {
+.triage-control-heading {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.triage-control-heading h3 {
     margin: 0;
-    font-size: 14px;
     color: var(--color-text-strong);
+    font-size: 14px;
 }
 
 .triage-control-state {
-    margin-left: auto;
-    font-size: 12px;
-    font-weight: 600;
+    display: block;
+    margin-top: 3px;
     color: var(--color-text-muted);
+    font-size: 11px;
 }
 
 .triage-led-dot {
+    flex: 0 0 9px;
     width: 9px;
     height: 9px;
+    border: 1px solid var(--color-border);
     border-radius: 50%;
     background: var(--color-muted-bg);
-    border: 1px solid var(--color-border);
 }
 
 .triage-led-dot.is-running { background: var(--color-success); border-color: var(--color-success); }
@@ -155,67 +201,214 @@
 .triage-control-help,
 .triage-control-info {
     margin: 0;
-    font-size: 12px;
-    line-height: 1.4;
     color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.45;
 }
 
-.triage-control-info { color: var(--color-text); min-height: 1.4em; }
+.triage-control-info {
+    min-height: 1.45em;
+    color: var(--color-text);
+}
+
 .triage-control-info.is-warning { color: var(--color-warning-text); }
 .triage-control-info.is-error { color: var(--color-danger-text); }
 
 .triage-control-fields {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 16px;
+    gap: 8px 14px;
 }
 
 .triage-control-fields label {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
     color: var(--color-text-muted);
+    font-size: 11px;
 }
 
 .triage-control-fields select {
-    padding: 4px 6px;
-    background: var(--color-sunken);
+    max-width: 150px;
+    padding: 5px 7px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     color: var(--color-text);
-    font-size: 12px;
-    font-family: inherit;
+    background: var(--color-sunken);
+    font: inherit;
+    font-size: 11px;
 }
 
 .triage-control-fields select:disabled { opacity: 0.6; }
 
-.triage-control .btn { align-self: flex-start; }
+.triage-switch {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 4px;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--color-text-muted);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.triage-switch:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.triage-switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.triage-switch-track {
+    position: relative;
+    width: 34px;
+    height: 18px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-sunken);
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.triage-switch-track::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    content: "";
+    transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.triage-switch.is-on .triage-switch-track {
+    border-color: var(--color-success);
+    background: var(--color-success-bg);
+}
+
+.triage-switch.is-on .triage-switch-track::after {
+    transform: translateX(16px);
+    background: var(--color-success-text);
+}
+
+.triage-switch.is-stopping .triage-switch-track {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+}
 
 .triage-held-note {
     margin: 0;
     padding: 8px 12px;
-    font-size: 13px;
-    color: var(--color-info-text);
-    background: var(--color-info-bg);
     border: 1px solid var(--color-info-border);
     border-radius: var(--radius);
+    color: var(--color-info-text);
+    background: var(--color-info-bg);
+    font-size: 12px;
 }
 
 .triage-held-note[hidden] { display: none; }
 
-/* The start and stop buttons carry a switch that shows which way they are. */
-.triage-switch { display: inline-flex; align-items: center; gap: 10px; }
-
-.triage-switch::before {
-    content: "";
-    width: 30px;
-    height: 16px;
-    border-radius: 999px;
+.triage-queue-panel {
+    min-width: 0;
+    overflow: hidden;
     border: 1px solid var(--color-border);
-    background: radial-gradient(circle at 8px 50%, var(--color-text) 5px, transparent 6px) var(--color-sunken);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
 }
 
-.triage-switch[aria-checked="true"]::before {
-    background: radial-gradient(circle at 20px 50%, var(--color-text-inverse) 5px, transparent 6px) var(--color-success);
+.triage-queue-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.triage-queue-title {
+    margin: 0;
+    color: var(--color-text-strong);
+    font-size: 14px;
+}
+
+.triage-queue-caption {
+    margin: 4px 0 0;
+    color: var(--color-text-muted);
+    font-size: 11px;
+}
+
+.triage-list {
+    min-width: 0;
+    padding: 0 16px;
+}
+
+.triage-list .page-table-wrap {
+    margin: 0;
+    border: 0;
+}
+
+.triage-list .page-table {
+    min-width: 650px;
+}
+
+.triage-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: var(--tone-text, var(--color-text));
+    background: var(--tone-bg, var(--color-muted-bg));
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.triage-badge.job-queued { --tone-text: var(--color-info-text); --tone-bg: var(--color-info-bg); }
+.triage-badge.job-running { --tone-text: var(--color-text-strong); --tone-bg: var(--color-accent); }
+.triage-badge.job-failed { --tone-text: var(--color-danger-text); --tone-bg: var(--color-danger-bg); }
+.triage-badge.job-succeeded { --tone-text: var(--color-success-text); --tone-bg: var(--color-success-bg); }
+
+.triage-mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.triage-empty {
+    margin: 0;
+    padding: 22px 4px;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+@media (max-width: 1100px) {
+    .triage-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+    .triage-header { flex-direction: column; }
+    .triage-page-actions { margin-left: 0; }
+    .triage-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .triage-controls { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+    .triage-page-actions { width: 100%; }
+    .triage-search-wrap { flex: 1 1 100%; }
+    .triage-search { width: 100%; }
+    .triage-pipeline { grid-template-columns: 1fr; }
+    .triage-step { padding: 12px; }
+    .triage-control { padding: 14px; }
+    .triage-control-fields { display: grid; grid-template-columns: 1fr 1fr; }
+    .triage-control-fields label { align-items: flex-start; flex-direction: column; }
+    .triage-control-fields select { width: 100%; max-width: none; }
+    .triage-list { padding: 0 10px; }
 }

@@ -1,6 +1,6 @@
 # Triage worker
 
-The worker turns Falcon alerts into **findings**: a verdict, the evidence behind it, and advice for an analyst. It runs on its own, with no browser open, and is **read-only**: it can read alerts and hosts, and nothing it does can change an endpoint.
+The worker turns Falcon alerts into **findings**: a verdict, the evidence behind it, and advice for an analyst. It runs on its own, with no browser open, and never changes endpoints or alert state. As part of each triage, it starts and polls a bounded NGSIEM search job; no telemetry is changed.
 
 Code: `src/triage/` (queue, poller, runner, verdict, worker, findings), tables in `src/db/models.py`.
 
@@ -52,10 +52,11 @@ Falcon ──poll──▶ detections (dedupe) ──▶ jobs ──claim──�
 2. **Store and dedupe.** Same rules as the [detection store](detection-store.md). A repeat of an incident already stored is counted on the original and gets no job.
 3. **Queue.** Every new detection gets one job and the detection becomes `queued`. Polling the same alert again never creates a second job.
 4. **Claim.** A worker takes the most severe job first (`FOR UPDATE SKIP LOCKED`) and holds it with a lease, renewed every third of the lease. A worker that dies simply lets the lease run out and the job is taken again.
-5. **Run.** The worker loads `agent/soul.md` and the skills, fetches the alert and its host through the same guard the model uses, picks one skill from the alert's rule, and runs the model. The model can then call the four read tools as often as it likes.
-6. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
-7. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
-8. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
+5. **Plan and search.** A separate LLM call sees the redacted alert and host context and proposes one CQL query. The backend requires the exact alert endpoint as the first `aid` filter, allows at most five additional `AND`-connected field equality filters, and appends `| head(100)`. It rejects `OR`, wildcards, extra pipes, and other query syntax. The backend—not the LLM—sets the maximum 24-hour time window and executes the query. Falcon query-job times are sent as relative durations (for example, `86400s`); a window's future end is clipped at the current time. Search results and query metadata are included in the finding and shown to the analysis model as untrusted evidence. If planning or search fails, the error is recorded and triage continues with the alert and host data.
+6. **Run.** The worker loads `agent/soul.md` and the skills, picks one skill from the alert's rule, and runs the analysis model. It can call the four alert/host read tools as often as it likes, but it cannot submit arbitrary NGSIEM queries.
+7. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
+8. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
+9. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
 
 ## Soul and skills
 

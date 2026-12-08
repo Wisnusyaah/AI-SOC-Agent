@@ -1,6 +1,6 @@
 # SamiGPT MCP Server
 
-The Model Context Protocol (MCP) server of SamiGPT. It exposes four **read-only** CrowdStrike Falcon tools to AI assistants: `list_detections`, `get_detection_details`, `list_endpoints`, `get_endpoint_summary`. Parameters and return values are in [TOOLS.md](TOOLS.md).
+The Model Context Protocol (MCP) server of SamiGPT. It exposes four CrowdStrike alert/host read tools and a bounded NGSIEM search tool: `list_detections`, `get_detection_details`, `list_endpoints`, `get_endpoint_summary`, `search_ngsiem`. Parameters and return values are in [TOOLS.md](TOOLS.md).
 
 Any MCP-compatible client can use it, for example Open WebUI or Claude Desktop. The triage worker and the chat sessions of the web UI use it too, in the same process.
 
@@ -32,7 +32,7 @@ echo '{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}' | pytho
 
 ## Tool availability
 
-The four tools are registered only when a Falcon client is configured (`edr` block in `config.json` with real credentials). Without one the server starts with no tools and says so in the log.
+The four alert/host tools and NGSIEM search are registered only when a compatible Falcon client is configured (`edr` block in `config.json` with real credentials). Without one the server starts with no tools and says so in the log.
 
 ## Protocol
 

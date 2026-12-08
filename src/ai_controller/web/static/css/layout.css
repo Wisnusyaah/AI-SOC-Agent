@@ -5,20 +5,69 @@
     display: flex;
     flex: 1;
     min-height: 0;
+    min-width: 0;
 }
 
 .sidebar {
-    width: 220px;
+    width: 240px;
+    flex: 0 0 240px;
     background: var(--color-surface);
     border-right: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
-    padding: 12px 8px;
+    padding: 18px 12px;
     overflow-y: auto;
 }
 
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 8px 22px;
+}
+
+.sidebar-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border: 1px solid var(--color-icon-border);
+    border-radius: 12px;
+    background: var(--color-icon-bg);
+    color: var(--color-focus);
+}
+
+.sidebar-brand-mark svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sidebar-brand-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.sidebar-brand-copy strong {
+    color: var(--color-text-strong);
+    font-size: 14px;
+    line-height: 1.2;
+}
+
+.sidebar-brand-copy span {
+    color: var(--color-text-muted);
+    font-size: 11px;
+}
+
 .sidebar-group {
-    margin-bottom: 4px;
+    margin-bottom: 12px;
 }
 
 .sidebar-group:last-child {
@@ -26,7 +75,7 @@
 }
 
 .sidebar-header {
-    padding: 8px 8px 2px 8px;
+    padding: 8px 8px 6px;
 }
 
 .sidebar-title {
@@ -77,7 +126,7 @@
 }
 
 .sidebar .nav-item {
-    min-height: 40px;
+    min-height: 38px;
     color: var(--color-text-muted);
 }
 
@@ -120,22 +169,25 @@
 
 /* Header */
 header {
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-border);
-    padding: 12px 20px;
+    background: transparent;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+    padding: 12px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    min-height: 62px;
 }
 
 header h1 {
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--color-text-strong);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-muted);
 }
 
 .header-actions {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
@@ -273,3 +325,17 @@ header h1 {
 
 /* The glow at the top of a page, for the themes that have one. */
 .main-panel { background-image: var(--page-glow, none); }
+
+@media (max-width: 720px) {
+    .sidebar {
+        width: 190px;
+        flex-basis: 190px;
+        padding-right: 8px;
+        padding-left: 8px;
+    }
+
+    header {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+}

@@ -1,7 +1,7 @@
 const Appearance = (() => {
     const STORAGE_KEY = 'samigpt.appearance';
     const MODES = ['system', 'ft', 'u', 'b', 'm'];
-    const DEFAULT_MODE = 'u';
+    const DEFAULT_MODE = 'm';
 
     function readMode() {
         try {
