@@ -208,4 +208,4 @@ Expected: pyflakes prints only the known `make_store` fixture-import notices; py
 
 - [ ] **Step 6: Final browser check on the demo server** (port 8099): Triage shows controls, pipeline and the queue only, with no console errors; Detection shows the list and detail; the sidebar order is Sessions, Detection, Triage; the page title and header text render without garbled characters.
 
-- [ ] **Step 7: Update the project memory** `C:\Users\WGIS4910\.claude\projects\D--agent-AGENTIC\memory\samigpt-falcon-only.md` with one line: the Detection menu exists, Triage keeps only controls and the queue.
+- [ ] **Step 7: Update the project memory** `samigpt-falcon-only.md` with one line: the Detection menu exists, Triage keeps only controls and the queue.

@@ -3,11 +3,26 @@
 
 const HOME_REFRESH_MS = 15000;
 const HOME_ASSISTANT_MS = 60000;
-const HOME_LIST_LIMIT = 200; // the newest of each verdict is plenty to find what is still open
+const HOME_LIST_LIMIT = 500; // the most the API returns at once; beyond it the page says so
 
 /* An alert an analyst has not closed in Falcon (as of the last poll) still waits for a decision. */
 function homeWaiting(rows) {
     return rows.filter((row) => (row.falcon || {}).status !== 'closed');
+}
+
+/* The API returns only the newest rows. When there are more, a count is a lower bound and "none" is not known. */
+function homeCutOff(data) {
+    return ((data || {}).total || 0) > ((data || {}).detections || []).length;
+}
+
+function homeCount(open, data) {
+    return homeCutOff(data) ? `${open}+` : String(open);
+}
+
+function homeNothingOpen(truePositive, suspicious) {
+    return homeCutOff(truePositive) || homeCutOff(suspicious)
+        ? 'Nothing open among the newest alerts. There are older ones: check the Detection page.'
+        : 'Nothing true positive or suspicious is still open.';
 }
 
 /* True positives first, then suspicious ones, newest first within each. */
@@ -69,12 +84,13 @@ class HomeManager {
             const counts = truePositive.counts || {};
             const open = homeWaiting(truePositive.detections || []);
             const jobs = ((summary.jobs || {}).states) || {};
-            this.renderStats(jobs, counts, truePositive.agreement, open.length);
+            this.renderStats(jobs, counts, truePositive.agreement, homeCount(open.length, truePositive));
             this.renderChart(daily.days || []);
             this.renderVerdicts(counts);
-            this.renderDecide(homeNeedsDecision(truePositive.detections || [], (suspicious || {}).detections || [], 5));
+            this.renderDecide(homeNeedsDecision(truePositive.detections || [], suspicious.detections || [], 5),
+                homeNothingOpen(truePositive, suspicious));
             this.renderHealth(service && service.success !== false ? service : null, jobs);
-            this.renderAssistant(open.length);
+            this.renderAssistant(open.length, truePositive);
             const stamp = this.el('home-updated');
             if (stamp) stamp.textContent = `Updated ${new Date().toLocaleTimeString()}`;
         } finally {
@@ -100,7 +116,7 @@ class HomeManager {
         this.assistantTimer = setInterval(async () => {
             if (document.hidden) return;
             const data = await this.controller.api.getDetections({ filter: 'true_positive', limit: HOME_LIST_LIMIT });
-            if (data && data.success !== false) this.renderAssistant(homeWaiting(data.detections || []).length);
+            if (data && data.success !== false) this.renderAssistant(homeWaiting(data.detections || []).length, data);
         }, HOME_ASSISTANT_MS);
     }
 
@@ -178,11 +194,11 @@ class HomeManager {
         host.replaceChildren(bar, legend);
     }
 
-    renderDecide(rows) {
+    renderDecide(rows, nothing) {
         const host = this.el('home-decide');
         if (!host) return;
         if (!rows.length) {
-            host.replaceChildren(this.node('p', 'page-note', 'Nothing true positive or suspicious is still open.'));
+            host.replaceChildren(this.node('p', 'page-note', nothing));
             return;
         }
         host.replaceChildren(...rows.map((row) => {
@@ -228,11 +244,12 @@ class HomeManager {
         }));
     }
 
-    renderAssistant(waiting) {
+    renderAssistant(waiting, data) {
         const card = this.el('assistant-card');
         const text = this.el('assistant-count');
         if (!card || !text) return;
-        card.hidden = !waiting;
-        text.textContent = waiting ? `${waiting} true positive alert(s) waiting for a decision.` : '';
+        const show = waiting > 0 || homeCutOff(data);
+        card.hidden = !show;
+        text.textContent = show ? `${homeCount(waiting, data)} true positive alert(s) waiting for a decision.` : '';
     }
 }

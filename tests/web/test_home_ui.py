@@ -75,3 +75,20 @@ def test_opening_an_alert_selects_it_before_the_page_loads():
     process.stdout.write(calls.join(', '));"""
     run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
     assert run.stdout == "select a1, show detection"
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_a_list_that_was_cut_off_never_reads_as_nothing_waiting():
+    program = f"""{read("js/pages/home.js")}
+    const row = (status) => ({{ falcon: {{ status }} }});
+    process.stdout.write(JSON.stringify([
+        homeCount(homeWaiting([row('new'), row('closed')]).length, {{ detections: [row('new'), row('closed')], total: 2 }}),
+        homeCount(0, {{ detections: [row('closed')], total: 900 }}),
+        homeNothingOpen({{ detections: [], total: 0 }}, {{ detections: [], total: 0 }}),
+        homeNothingOpen({{ detections: [row('closed')], total: 900 }}, {{ detections: [], total: 0 }}),
+    ]));"""
+    run = subprocess.run([NODE, "-"], input=program, capture_output=True, text=True, encoding="utf-8", check=True)
+    complete, cut, none, unknown = json.loads(run.stdout)
+    assert (complete, cut) == ("1", "0+")
+    assert none == "Nothing true positive or suspicious is still open."
+    assert "older" in unknown and "Detection" in unknown
