@@ -168,3 +168,56 @@ class Recommendation(Base):
         sa.Index("ix_recommendations_finding", "finding_id"),
         sa.Index("ix_recommendations_status", "status"),
     )
+
+
+class WorkerHeartbeat(Base):
+    """Last known runtime status for a separately deployed triage worker."""
+
+    __tablename__ = "worker_heartbeats"
+
+    worker_id: Mapped[str] = mapped_column(sa.String(128), primary_key=True)
+    state: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="running")
+    started_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    stopped_at: Mapped[Optional[datetime]] = mapped_column(sa.DateTime)
+    snapshot: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+
+    __table_args__ = (
+        sa.Index("ix_worker_heartbeats_state_seen", "state", "last_seen_at"),
+    )
+
+
+class WorkerControl(Base):
+    """Desired runtime state for the externally managed triage components."""
+
+    __tablename__ = "worker_controls"
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    poller_enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True, server_default=sa.true())
+    worker_enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True, server_default=sa.true())
+    poll_interval_seconds: Mapped[float] = mapped_column(sa.Float, nullable=False, default=120.0, server_default="120")
+    hours_back: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=24, server_default="24")
+    include_closed: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false())
+    max_alerts: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=200, server_default="200")
+    concurrency: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=2, server_default="2")
+    ngsiem_max_window_hours: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=168, server_default="168"
+    )
+    settings_configured: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false())
+
+
+class ToolPermissionAudit(Base):
+    """Audit record for an AI tool permission decision made by the triage guard."""
+
+    __tablename__ = "tool_permission_audits"
+
+    id: Mapped[str] = mapped_column(sa.String(36), primary_key=True)
+    detection_id: Mapped[Optional[str]] = mapped_column(sa.String(255))
+    tool_name: Mapped[str] = mapped_column(sa.String(128), nullable=False)
+    decision: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(sa.String(256), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+
+    __table_args__ = (
+        sa.Index("ix_tool_permission_audits_detection", "detection_id", "created_at"),
+    )

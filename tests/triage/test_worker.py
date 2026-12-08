@@ -240,10 +240,3 @@ async def test_a_provider_that_breaks_later_fails_the_job_with_the_reason(monkey
     monkeypatch.setattr(worker_module, "build_runner", build)
     with pytest.raises(TriageError, match="No usable AI provider: No model is configured"):
         await worker_module.LiveRunner("server").run({"id": "d1"})
-
-
-def test_the_console_worker_uses_the_live_runner(monkeypatch):
-    from src.triage import service as service_module
-
-    monkeypatch.setattr(worker_module, "build_runner", lambda server: object())
-    assert isinstance(service_module.default_runner("server"), worker_module.LiveRunner)

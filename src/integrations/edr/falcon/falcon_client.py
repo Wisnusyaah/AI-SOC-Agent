@@ -17,7 +17,7 @@ from ....core.config import SamiConfig
 from ....core.errors import IntegrationError
 from ....core.logging import get_logger
 from .falcon_http import FalconHttpClient
-from .ngsiem_query import validate_ngsiem_query
+from .ngsiem_query import MAX_NGSIEM_WINDOW_HOURS, validate_ngsiem_query
 
 logger = get_logger("sami.integrations.falcon.client")
 
@@ -259,8 +259,10 @@ class FalconEDRClient:
             start_at = start_at.replace(tzinfo=timezone.utc)
         if end_at.tzinfo is None:
             end_at = end_at.replace(tzinfo=timezone.utc)
-        if end_at <= start_at or end_at - start_at > timedelta(hours=24):
-            raise IntegrationError("Falcon NGSIEM search range must be positive and no longer than 24 hours")
+        if end_at <= start_at or end_at - start_at > timedelta(hours=MAX_NGSIEM_WINDOW_HOURS):
+            raise IntegrationError(
+                "Falcon NGSIEM search range must be positive and no longer than 7 days"
+            )
         now = _now()
         if start_at >= now:
             raise IntegrationError("Falcon NGSIEM search start time must be earlier than the current time")

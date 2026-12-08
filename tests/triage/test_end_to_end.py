@@ -71,7 +71,7 @@ class ScriptedModel:
             self.planned_query = prompt
             return LLMResult(
                 success=True,
-                text='aid="dev-001" AND event_simpleName="ProcessRollup2"',
+                text='{"query":"event_simpleName=\\"ProcessRollup2\\"","window_hours":24}',
                 provider="scripted",
                 model="script-1",
                 usage={"total_tokens": 10},
@@ -193,7 +193,7 @@ class RecordingModel:
             self.planner_prompt = prompt
             return LLMResult(
                 success=True,
-                text='aid="dev-001"',
+                text='{"query":"aid=\\"dev-001\\"","window_hours":24}',
                 provider="rec",
                 model="m",
                 usage={},

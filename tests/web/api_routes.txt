@@ -76,4 +76,5 @@ PUT /api/integrations/edr/config
 PUT /api/integrations/intel/config
 PUT /api/llm/settings
 PUT /api/mcp/settings
+PUT /api/triage/service/settings
 PUT /api/usage/pricing

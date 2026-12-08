@@ -231,6 +231,7 @@ class SessionManagerAuth:
         token = f"{payload}.{self._sign(payload)}"
         _sessions[session_id] = {
             "username": username,
+            "role": "admin",
             "expires": expires,
             "created": datetime.now(timezone.utc),
         }
@@ -376,6 +377,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         user = current_user(request)
         if user:
+            if user.get("role") != "admin":
+                return JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content={"success": False, "detail": "Administrator role required"},
+                )
             request.state.user = user
             return await call_next(request)
 
@@ -441,4 +447,12 @@ def require_user(request: Request) -> Dict:
     user = current_user(request)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    return user
+
+
+def require_admin(request: Request) -> Dict:
+    """The configured console account is the sole administrator in the current single-user model."""
+    user = require_user(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required")
     return user

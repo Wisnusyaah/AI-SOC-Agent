@@ -73,7 +73,7 @@ _TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
         "description": (
             "Run a bounded CrowdStrike NGSIEM CQL search. CQL must start with an aid equality and may contain "
             "up to five AND-connected field equality filters. The backend appends head(100), limits the time "
-            "range to 24 hours, and returns at most 100 events."
+            "range to 7 days, and returns at most 100 events."
         ),
         "inputSchema": {
             "type": "object",

@@ -15,12 +15,13 @@ _CONDITION = re.compile(
 _HEAD_SUFFIX = re.compile(r"\s*\|\s*head\s*\(\s*100\s*\)\s*$", re.IGNORECASE)
 _MAX_QUERY_CHARS = 4096
 _MAX_FILTERS = 5
+MAX_NGSIEM_WINDOW_HOURS = 168
 
 
 def validate_ngsiem_query(query: str, expected_endpoint_id: Optional[str] = None) -> str:
-    """Accept only host-scoped equality filters and append the fixed result cap."""
-    if not isinstance(query, str) or not query.strip() or len(query) > _MAX_QUERY_CHARS:
-        raise ValueError("NGSIEM query must be a non-empty CQL string under 4096 characters")
+    """Validate equality filters, enforce endpoint scope, and append the fixed result cap."""
+    if not isinstance(query, str) or len(query) > _MAX_QUERY_CHARS:
+        raise ValueError("NGSIEM query must be a CQL string under 4096 characters")
     if expected_endpoint_id is not None and not _SAFE_DEVICE_ID.fullmatch(expected_endpoint_id):
         raise ValueError("A valid Falcon endpoint ID is required for NGSIEM search")
 
@@ -32,10 +33,20 @@ def validate_ngsiem_query(query: str, expected_endpoint_id: Optional[str] = None
     candidate = _HEAD_SUFFIX.sub("", candidate)
     prefix = _AID_PREFIX.match(candidate)
     if prefix is None:
+        if expected_endpoint_id is None:
+            raise ValueError('NGSIEM CQL must start with aid="<device_id>"')
+        endpoint_id = expected_endpoint_id
+        candidate = f'aid="{endpoint_id}"' + (f" AND {candidate}" if candidate else "")
+        if len(candidate) > _MAX_QUERY_CHARS:
+            raise ValueError("NGSIEM query must be a non-empty CQL string under 4096 characters")
+        prefix = _AID_PREFIX.match(candidate)
+    else:
+        endpoint_id = prefix.group("aid")
+        if expected_endpoint_id is not None and endpoint_id != expected_endpoint_id:
+            raise ValueError("NGSIEM CQL must use the endpoint ID of the detection being triaged")
+
+    if prefix is None:
         raise ValueError('NGSIEM CQL must start with aid="<device_id>"')
-    endpoint_id = prefix.group("aid")
-    if expected_endpoint_id is not None and endpoint_id != expected_endpoint_id:
-        raise ValueError("NGSIEM CQL must use the endpoint ID of the detection being triaged")
 
     clauses = [f'aid="{endpoint_id}"']
     remainder = candidate[prefix.end():]

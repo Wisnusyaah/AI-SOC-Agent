@@ -117,7 +117,7 @@ def test_login_then_ui_is_reachable():
 
     home = client.get("/")
     assert home.status_code == 200
-    assert "SOC AI Agents Orchestrator" in home.text
+    assert "<title>SamiGPT AI Controller</title>" in home.text
 
     sessions = client.get("/api/sessions")
     assert sessions.status_code == 200
@@ -148,6 +148,21 @@ def test_login_then_ui_is_reachable():
     assert "Secure" in set_cookie
     assert "samesite=strict" in set_cookie.lower()
     assert "Strict-Transport-Security" in home.headers
+
+
+def test_authenticated_non_admin_cannot_reach_admin_only_routes():
+    client = _client()
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": TEST_PASSWORD},
+    )
+    token = login.cookies[COOKIE_NAME]
+    session_id = token.split(".", 1)[0]
+    _sessions[session_id]["role"] = "analyst"
+
+    response = client.get("/api/operators")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Administrator role required"
 
 
 def test_logout_revokes_session():

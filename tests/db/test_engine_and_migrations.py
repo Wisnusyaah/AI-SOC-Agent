@@ -142,11 +142,12 @@ def test_upgrade_creates_the_tables_and_is_repeatable(engine):
     inspector = sa.inspect(engine)
     assert set(inspector.get_table_names()) == {
         "alembic_version", "detections", "jobs", "findings", "recommendations", "intel_lookups",
+        "worker_heartbeats", "tool_permission_audits", "worker_controls",
     }
     indexes = {index["name"] for index in inspector.get_indexes("detections")}
     assert {"ix_detections_endpoint_id", "ix_detections_state_rank", "ix_detections_dedupe"} <= indexes
     with engine.connect() as conn:
-        assert conn.exec_driver_sql("select version_num from alembic_version").scalar() == "0007_ngsiem_search"
+        assert conn.exec_driver_sql("select version_num from alembic_version").scalar() == "0012_ngsiem_window_setting"
 
 
 def test_the_migration_matches_the_models(engine):

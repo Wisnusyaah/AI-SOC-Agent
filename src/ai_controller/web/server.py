@@ -356,12 +356,6 @@ def _web_shutdown_sync() -> None:
         mcp_start_task.cancel()
     mcp_start_task = None
     try:
-        from ...triage.service import get_service
-
-        get_service().cancel_all()
-    except Exception:
-        logger.warning("Error stopping the triage poller and worker during shutdown", exc_info=True)
-    try:
         from ...mcp.supervisor import get_supervisor
 
         get_supervisor().stop()
@@ -372,13 +366,6 @@ def _web_shutdown_sync() -> None:
 async def _web_shutdown():
     """Cleanly stop background tasks."""
     mcp_task = mcp_start_task
-    try:
-        # Let a triage job in flight finish or be handed back before everything is cancelled.
-        from ...triage.service import get_service
-
-        await get_service().shutdown(timeout=5)
-    except Exception:
-        logger.warning("Error stopping the triage poller and worker", exc_info=True)
     _web_shutdown_sync()
     if mcp_task is not None:
         try:

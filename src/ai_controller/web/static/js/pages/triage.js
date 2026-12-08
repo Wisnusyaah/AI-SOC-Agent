@@ -1,4 +1,4 @@
-/* Triage page: the controls that start and stop the poller and the worker, the pipeline, and the queue.
+/* Triage page: runtime status for the external worker, the pipeline, and the queue.
  * The alerts and what the agent concluded about them are on the Detection page. Every value that came from
  * an alert or a model is put on the page with textContent. */
 
@@ -18,11 +18,12 @@ class TriageManager {
         this.jobs = [];
         this.summary = null;
         this.store = null;
-        this.service = null; // state of the poller and worker, from /api/triage/service
-        this.busy = false; // a start or stop request is in flight
+        this.service = null; // persisted status reported by the separate worker process
         this.timer = null;
         this.bound = false;
         this.loading = false;
+        this.controlling = new Set();
+        this.savingSettings = false;
     }
 
     el(id) {
@@ -36,18 +37,21 @@ class TriageManager {
         if (filter) filter.addEventListener('input', () => this.renderList());
         const refresh = this.el('triage-refresh');
         if (refresh) refresh.addEventListener('click', () => this.load());
-        const pollerToggle = this.el('triage-poller-toggle');
-        if (pollerToggle) pollerToggle.addEventListener('click', () => this.togglePoller());
-        // Taking closed alerts is for trying things out: start small, so one poll cannot queue a couple of hundred AI runs.
-        const scope = this.el('triage-scope');
-        if (scope) {
-            scope.addEventListener('change', () => {
-                const max = this.el('triage-max');
-                if (max) max.value = scope.value === 'all' ? '10' : '200';
-            });
-        }
-        const workerToggle = this.el('triage-worker-toggle');
-        if (workerToggle) workerToggle.addEventListener('click', () => this.toggleWorker());
+        ['poller', 'worker'].forEach((part) => {
+            const toggle = this.el(`triage-${part}-toggle`);
+            if (toggle) toggle.addEventListener('click', () => this.toggleComponent(part));
+        });
+        [
+            ['triage-interval', 'poll_interval_seconds', Number],
+            ['triage-hours', 'hours_back', Number],
+            ['triage-scope', 'include_closed', (value) => value === 'all'],
+            ['triage-max', 'max_alerts', Number],
+            ['triage-concurrency', 'concurrency', Number],
+            ['triage-ngsiem-window', 'ngsiem_max_window_hours', Number],
+        ].forEach(([id, key, parse]) => {
+            const select = this.el(id);
+            if (select) select.addEventListener('change', () => this.updateSettings({ [key]: parse(select.value) }));
+        });
     }
 
     /* Called when the page is opened. Keeps refreshing while it is visible. */
@@ -105,53 +109,7 @@ class TriageManager {
         this.renderList();
     }
 
-    // -- poller and worker controls ----------------------------------------
-    async togglePoller() {
-        const poller = this.service && this.service.poller;
-        if (!poller || this.busy) return;
-        if (poller.state === 'running') {
-            await this.control('poller', 'stop');
-            return;
-        }
-        await this.control('poller', 'start', {
-            interval_seconds: Number(this.el('triage-interval').value),
-            hours_back: Number(this.el('triage-hours').value),
-            include_closed: this.el('triage-scope').value === 'all',
-            max_alerts: Number(this.el('triage-max').value),
-        });
-    }
-
-    async toggleWorker() {
-        const worker = this.service && this.service.worker;
-        if (!worker || this.busy) return;
-        if (worker.state === 'running') {
-            await this.control('worker', 'stop');
-            return;
-        }
-        const queued = (((this.summary || {}).jobs || {}).states || {}).queued || 0;
-        const question = `Mulai worker? Ada ${queued} alert dalam antrean. Setiap alert menjalankan satu analisis AI dan menggunakan token.`;
-        if (queued > 0 && !window.confirm(question)) return;
-        await this.control('worker', 'start', { concurrency: Number(this.el('triage-concurrency').value) });
-    }
-
-    async control(part, action, body) {
-        this.busy = true;
-        this.renderControls();
-        try {
-            const result = await this.controller.api.controlTriage(part, action, body);
-            if (!result || result.success === false) {
-                this.fail((result && (result.error || result.detail)) || `Could not ${action} the ${part}.`);
-            } else {
-                this.clearStatus();
-                this.service = result;
-            }
-        } finally {
-            this.busy = false;
-            this.renderControls();
-            this.load({ quiet: true });
-        }
-    }
-
+    // -- external worker status --------------------------------------------
     renderControls() {
         const service = this.service;
         const queued = (((this.summary || {}).jobs || {}).states || {}).queued || 0;
@@ -159,44 +117,60 @@ class TriageManager {
 
         const apply = (part, info, settingIds) => {
             const data = (service && service[part]) || { state: 'stopped' };
-            const ready = (service && service.ready && service.ready[part]) || { ok: true };
             const state = data.state || 'stopped';
             const failed = Boolean(data.error) && state === 'stopped';
+            const controlKey = `${part}_enabled`;
+            const enabled = service && service.controls && service.controls[controlKey] != null
+                ? Boolean(service.controls[controlKey])
+                : state === 'running' || state === 'stopping';
             const led = this.el(`triage-${part}-led`);
             if (led) led.className = `triage-led-dot is-${failed ? 'error' : state}`;
             const stateText = this.el(`triage-${part}-state`);
-            if (stateText) stateText.textContent = failed ? 'Berhenti karena error' : stateLabel[state];
-            const button = this.el(`triage-${part}-toggle`);
-            if (button) {
-                const isRunning = state === 'running';
-                button.className = `triage-switch${isRunning ? ' is-on' : ''}${state === 'stopping' ? ' is-stopping' : ''}`;
-                button.replaceChildren(
+            if (stateText) stateText.textContent = failed ? 'Tidak aktif / perlu perhatian'
+                : state === 'stopped' && enabled ? 'Service worker tidak aktif'
+                    : stateLabel[state] || 'Status tidak diketahui';
+            const indicator = this.el(`triage-${part}-toggle`);
+            if (indicator) {
+                indicator.className = `triage-switch${enabled ? ' is-on' : ''}${state === 'stopping' ? ' is-stopping' : ''}`;
+                indicator.disabled = !service || !service.controls || this.controlling.has(part) || Boolean(data.disabled);
+                indicator.setAttribute('aria-pressed', String(enabled));
+                indicator.setAttribute('aria-label', `${enabled ? 'Nonaktifkan' : 'Aktifkan'} ${part}`);
+                indicator.replaceChildren(
                     this.node('span', 'triage-switch-track'),
-                    this.node('span', 'triage-switch-label', state === 'stopping' ? 'Tunggu' : isRunning ? 'Aktif' : 'Nonaktif'),
+                    this.node('span', 'triage-switch-label', state === 'stopping' ? 'Menunggu' : enabled ? 'Aktif' : 'Nonaktif'),
                 );
-                button.setAttribute('role', 'switch');
-                button.setAttribute('aria-label', `${isRunning ? 'Hentikan' : 'Mulai'} ${part}`);
-                button.setAttribute('aria-checked', isRunning ? 'true' : 'false');
-                button.disabled = this.busy || state === 'stopping' || !service || (state === 'stopped' && !ready.ok);
             }
-            settingIds.forEach(([id, key, show]) => {
+            settingIds.forEach(([id, key, show, controlKey = key]) => {
                 const select = this.el(id);
                 if (!select) return;
-                select.disabled = state !== 'stopped';
-                if (state !== 'stopped' && data[key] != null) select.value = show ? show(data[key]) : String(data[key]);
+                select.disabled = !service || !service.controls || this.savingSettings || Boolean(part === 'poller' && data.disabled);
+                const current = service && service.controls && service.controls[controlKey] != null
+                    ? service.controls[controlKey]
+                    : data[key];
+                if (current != null) {
+                    const value = show ? show(current) : String(current);
+                    if (!Array.from(select.options).some((option) => option.value === value)) {
+                        const option = this.node('option', null, value);
+                        option.value = value;
+                        select.add(option);
+                    }
+                    select.value = value;
+                }
             });
             const infoEl = this.el(`triage-${part}-info`);
             if (infoEl) {
-                const blocked = Boolean(service) && state === 'stopped' && !ready.ok;
-                infoEl.textContent = !service ? 'Kontrol belum tersedia.' : blocked ? ready.reason : info(data, state);
-                infoEl.classList.toggle('is-warning', blocked);
+                infoEl.textContent = !service ? 'Status worker eksternal belum tersedia.' : info(data, state);
+                infoEl.classList.toggle('is-warning', failed);
                 infoEl.classList.toggle('is-error', failed);
             }
         };
 
         apply('poller', (data, state) => {
-            if (data.error) return `Berhenti: ${data.error}`;
-            if (state === 'stopped') return 'Tidak aktif. Belum mengambil alert dari Falcon.';
+            if (data.disabled) return 'Poller nonaktif pada konfigurasi worker.';
+            if (data.error) return `Polling bermasalah: ${data.error}`;
+            if (state === 'stopping') return 'Menyelesaikan polling yang sedang berjalan…';
+            if (service && service.controls && !service.controls.poller_enabled) return 'Poller dimatikan dari kontrol Triage.';
+            if (state === 'stopped') return 'Poller tidak aktif; periksa service worker.';
             const scope = `${data.include_closed ? ' Termasuk alert closed.' : ''} Maksimal ${data.max_alerts || 200} per poll.`;
             const last = data.last_poll;
             if (!last) return 'Menunggu polling pertama…';
@@ -204,7 +178,7 @@ class TriageManager {
             if (last.error) return `Polling terakhir gagal, akan dicoba lagi: ${last.error}`;
             return `Poll terakhir ${triageWhen(data.last_poll_at)}: ${last.new} baru, ${last.duplicates} duplikat, ${last.queued} diteruskan.${scope}`;
         }, [
-            ['triage-interval', 'interval_seconds'],
+            ['triage-interval', 'interval_seconds', (value) => String(Number(value)), 'poll_interval_seconds'],
             ['triage-hours', 'hours_back'],
             ['triage-max', 'max_alerts'],
             ['triage-scope', 'include_closed', (value) => (value ? 'all' : 'open')],
@@ -212,12 +186,18 @@ class TriageManager {
 
         apply('worker', (data, state) => {
             const counts = `Selesai ${data.processed || 0}, gagal ${data.failed || 0}.`;
-            if (data.error) return `Berhenti: ${data.error}`;
-            if (state === 'stopped') return 'Tidak aktif. Alert dalam antrean menunggu worker.';
+            if (data.error) return `Worker tidak aktif: ${data.error}`;
+            if (state === 'stopped' && service && service.controls && !service.controls.worker_enabled) {
+                return 'Worker dimatikan dari kontrol Triage; job baru tetap mengantre.';
+            }
+            if (state === 'stopped') return 'Worker service tidak aktif. Kelola melalui supervisor deployment.';
             const now = (data.running || []).length;
             if (state === 'stopping') return `Menyelesaikan ${now} alert yang berjalan sebelum berhenti. ${counts}`;
             return now ? `Memproses ${now} alert. ${counts}` : `Idle, tidak ada alert dalam antrean. ${counts}`;
-        }, [['triage-concurrency', 'concurrency']]);
+        }, [
+            ['triage-concurrency', 'concurrency'],
+            ['triage-ngsiem-window', 'ngsiem_max_window_hours'],
+        ]);
 
         const held = this.el('triage-held-note');
         if (held) {
@@ -239,6 +219,67 @@ class TriageManager {
             pipelineState.className = `triage-pipeline-status ${activeCount ? 'is-running' : service ? 'is-stopped' : 'is-unknown'}`;
             const text = pipelineState.querySelector('span:last-child');
             if (text && text.textContent !== label) text.textContent = label;
+        }
+    }
+
+    async toggleComponent(part) {
+        if (this.controlling.has(part)) return;
+        const controls = this.service && this.service.controls;
+        if (!controls) {
+            this.fail('Status kontrol belum tersedia. Muat ulang halaman Triage.');
+            return;
+        }
+        const enabled = Boolean(controls[`${part}_enabled`]);
+        const action = enabled ? 'stop' : 'start';
+        this.controlling.add(part);
+        this.renderControls();
+        try {
+            const result = await this.controller.api.controlTriage(part, action);
+            if (!result || result.success === false || !result.controls) {
+                throw new Error((result && (result.error || result.detail)) || `Tidak dapat mengubah status ${part}.`);
+            }
+            this.service.controls = result.controls;
+            this.renderControls();
+            this.setStatus(`${part === 'poller' ? 'Poller' : 'Worker'} ${result.controls[`${part}_enabled`] ? 'diaktifkan' : 'dimatikan'}.`);
+        } catch (error) {
+            this.fail(error.message || `Tidak dapat mengubah status ${part}.`);
+        } finally {
+            this.controlling.delete(part);
+            this.renderControls();
+        }
+    }
+
+    async updateSettings(changes) {
+        if (this.savingSettings) return;
+        const controls = this.service && this.service.controls;
+        if (!controls) {
+            this.fail('Status pengaturan belum tersedia. Muat ulang halaman Triage.');
+            return;
+        }
+        const settings = {
+            poll_interval_seconds: Number(controls.poll_interval_seconds),
+            hours_back: Number(controls.hours_back),
+            include_closed: Boolean(controls.include_closed),
+            max_alerts: Number(controls.max_alerts),
+            concurrency: Number(controls.concurrency),
+            ngsiem_max_window_hours: Number(controls.ngsiem_max_window_hours),
+            ...changes,
+        };
+        this.savingSettings = true;
+        this.renderControls();
+        try {
+            const result = await this.controller.api.updateTriageSettings(settings);
+            if (!result || result.success === false || !result.controls) {
+                throw new Error((result && (result.error || result.detail)) || 'Tidak dapat menyimpan pengaturan triase.');
+            }
+            this.service.controls = result.controls;
+            this.renderControls();
+            this.setStatus('Pengaturan disimpan; worker menerapkannya.');
+        } catch (error) {
+            this.fail(error.message || 'Tidak dapat menyimpan pengaturan triase.');
+        } finally {
+            this.savingSettings = false;
+            this.renderControls();
         }
     }
 
@@ -276,10 +317,10 @@ class TriageManager {
             card.append(copy);
             host.append(card);
         });
-        // Unused but useful to a reader: detections still not queued (no worker polling yet).
+        // Detections missed between ingestion and queueing are recovered by the worker scheduler.
         const waiting = states.new || 0;
         if (waiting) {
-            const note = this.node('p', 'page-note triage-note', `${waiting} detection tersimpan belum masuk antrean; akan diteruskan pada polling worker berikutnya.`);
+            const note = this.node('p', 'page-note triage-note', `${waiting} detection tersimpan belum masuk antrean; scheduler worker akan memulihkannya.`);
             host.append(note);
         }
     }

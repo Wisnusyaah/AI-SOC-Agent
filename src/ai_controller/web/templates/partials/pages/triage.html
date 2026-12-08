@@ -1,20 +1,21 @@
-                    <div id="triage-content" class="page-content" style="display: none;">
+<div id="triage-content" class="page-content" style="display: none;">
                         <div class="session-header page-header triage-header">
                             <div class="page-heading">
                                 <h2>Triage</h2>
-                                <p id="triage-caption" class="page-caption">Jalankan poller dan worker, lalu pantau antrean. Alert dan hasil analisis ada di Detection page.</p>
+                                <p id="triage-caption" class="page-caption">Jalankan poller dan worker, pantau antrian.</p>
                             </div>
                             <div class="page-actions triage-page-actions">
                                 <label class="triage-search-wrap">
-                                    <span class="sr-only">Cari detection atau error di antrean</span>
-                                    <input id="triage-filter" class="page-filter triage-search" type="search" placeholder="Cari detection atau error..." aria-label="Cari detection atau error di antrean">
+                                    <span class="sr-only">Cari alert, host, atau hash</span>
+                                    <input id="triage-filter" class="page-filter triage-search" type="search" placeholder="Cari alert, host, hash..." aria-label="Cari alert, host, atau hash">
                                 </label>
                                 <span id="triage-pipeline-state" class="triage-pipeline-status" role="status">
                                     <span class="triage-pipeline-status-dot" aria-hidden="true"></span>
                                     <span>Pipeline nonaktif</span>
                                 </span>
-                                <span id="triage-updated" class="page-caption"></span>
-                                <button type="button" id="triage-refresh" class="btn btn-secondary btn-sm">Perbarui</button>
+                                <!-- Tidak tampil di desain. Tetap ada di DOM supaya JS yang memakai id ini tidak error. -->
+                                <span id="triage-updated" class="page-caption" hidden></span>
+                                <button type="button" id="triage-refresh" class="btn btn-secondary btn-sm" hidden>Perbarui</button>
                             </div>
                         </div>
                         <div class="page-body" id="triage-body">
@@ -30,14 +31,14 @@
                                                 <span id="triage-poller-state" class="triage-control-state">Berhenti</span>
                                             </div>
                                         </div>
-                                        <button type="button" id="triage-poller-toggle" class="triage-switch" aria-label="Mulai poller">
+                                        <button id="triage-poller-toggle" class="triage-switch" type="button" aria-label="Aktifkan poller" aria-pressed="false">
+                                            <span class="triage-switch-label">Berhenti</span>
                                             <span class="triage-switch-track" aria-hidden="true"></span>
-                                            <span class="triage-switch-label">Nonaktif</span>
                                         </button>
                                     </header>
-                                    <p class="triage-control-help">Ambil alert Falcon dan masukkan ke antrean. Poller tidak menjalankan AI.</p>
+                                    <p class="triage-control-help">Menarik alert dari Falcon ke antrian. Tanpa AI, tanpa biaya.</p>
                                     <div class="triage-control-fields">
-                                        <label>Interval
+                                        <label>Setiap
                                             <select id="triage-interval">
                                                 <option value="30">30 detik</option>
                                                 <option value="60">1 menit</option>
@@ -47,13 +48,13 @@
                                             </select>
                                         </label>
                                         <label>Alert
-                                            <select id="triage-scope" title="Open: status new in Falcon. Open and closed also takes alerts an analyst is working on or already closed, which is useful to try the triage on past alerts.">
+                                            <select id="triage-scope" title="Cakupan alert yang diambil poller.">
                                                 <option value="open" selected>Hanya open</option>
                                                 <option value="all">Open + closed</option>
                                             </select>
                                         </label>
                                         <label>Maks per poll
-                                            <select id="triage-max" title="The most alerts one poll takes from Falcon, newest first. Each alert that is queued becomes one AI run, so keep this small while trying it out.">
+                                            <select id="triage-max" title="Maksimum alert yang diambil pada setiap polling.">
                                                 <option value="5">5</option>
                                                 <option value="10">10</option>
                                                 <option value="25">25</option>
@@ -86,19 +87,30 @@
                                                 <span id="triage-worker-state" class="triage-control-state">Berhenti</span>
                                             </div>
                                         </div>
-                                        <button type="button" id="triage-worker-toggle" class="triage-switch" aria-label="Mulai worker">
+                                        <button id="triage-worker-toggle" class="triage-switch" type="button" aria-label="Aktifkan worker" aria-pressed="false">
+                                            <span class="triage-switch-label">Berhenti</span>
                                             <span class="triage-switch-track" aria-hidden="true"></span>
-                                            <span class="triage-switch-label">Nonaktif</span>
                                         </button>
                                     </header>
-                                    <p class="triage-control-help">Triase alert dalam antrean dengan AI. Setiap alert menjalankan satu analisis.</p>
+                                    <p class="triage-control-help">Men-triage antrian dengan AI, hanya baca. LLM memilih durasi pencarian hingga batas NGSIEM di bawah.</p>
                                     <div class="triage-control-fields">
-                                        <label>Proses sekaligus
+                                        <label>Sekaligus
                                             <select id="triage-concurrency">
                                                 <option value="1">1 alert</option>
                                                 <option value="2" selected>2 alert</option>
                                                 <option value="3">3 alert</option>
                                                 <option value="4">4 alert</option>
+                                            </select>
+                                        </label>
+                                        <label>Maks NGSIEM
+                                            <select id="triage-ngsiem-window" title="Batas maksimum durasi pencarian. LLM tetap memilih durasi aktual.">
+                                                <option value="1">1 jam</option>
+                                                <option value="6">6 jam</option>
+                                                <option value="12">12 jam</option>
+                                                <option value="24">24 jam</option>
+                                                <option value="48">2 hari</option>
+                                                <option value="72">3 hari</option>
+                                                <option value="168" selected>7 hari</option>
                                             </select>
                                         </label>
                                     </div>
@@ -108,12 +120,10 @@
                             <p id="triage-held-note" class="triage-held-note" role="status" hidden></p>
                             <section class="triage-queue-panel" aria-labelledby="triage-queue-title">
                                 <div class="triage-queue-head">
-                                    <div>
-                                        <h3 id="triage-queue-title" class="triage-queue-title">Antrian dan kegagalan</h3>
-                                        <p class="triage-queue-caption">Status proses triase terbaru</p>
-                                    </div>
+                                    <h3 id="triage-queue-title" class="triage-queue-title">Antrian dan kegagalan</h3>
                                 </div>
                                 <div id="triage-table" class="triage-list"></div>
+                                <p id="triage-queue-footer" class="triage-queue-footer" role="status" hidden></p>
                             </section>
                         </div>
                     </div>

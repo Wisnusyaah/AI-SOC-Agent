@@ -364,7 +364,7 @@ def test_ngsiem_search_creates_polls_and_returns_bounded_results(fake, client, m
 
     result = client.search_ngsiem(
         query,
-        "2026-11-18T14:14:09Z",
+        "2026-11-12T14:14:09Z",
         "2026-11-19T14:14:09Z",
     )
 
@@ -377,7 +377,7 @@ def test_ngsiem_search_creates_polls_and_returns_bounded_results(fake, client, m
         None,
         {
             "queryString": f'{query} | head(100)',
-            "start": "86400s",
+            "start": "604800s",
             "end": "0s",
             "timeZone": "UTC",
             "isLive": False,
@@ -400,7 +400,7 @@ def test_ngsiem_search_creates_polls_and_returns_bounded_results(fake, client, m
         ('aid="dev-001" OR aid="*"', "2026-11-18T14:14:09Z", "2026-11-19T14:14:09Z"),
         ('aid="dev-001"', "invalid", "2026-11-19T14:14:09Z"),
         ('aid="dev-001"', "2026-11-19T14:14:09Z", "2026-11-18T14:14:09Z"),
-        ('aid="dev-001"', "2026-11-17T14:14:09Z", "2026-11-19T14:14:09Z"),
+        ('aid="dev-001"', "2026-11-11T14:14:09Z", "2026-11-19T14:14:09Z"),
     ],
 )
 def test_ngsiem_search_rejects_invalid_or_unbounded_inputs(fake, client, query, start, end):

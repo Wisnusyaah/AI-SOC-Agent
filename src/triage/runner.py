@@ -19,9 +19,13 @@ from ..integrations.edr.falcon.ngsiem_query import validate_ngsiem_query
 from .guard import TRIAGE_TOOLS, GuardedToolClient
 from .intel import enrich, with_intel_check
 from .ngsiem import (
+    MAX_NGSIEM_WINDOW_HOURS,
+    build_ngsiem_query_repair_prompt,
     NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT,
     build_ngsiem_query_prompt,
     build_ngsiem_window,
+    parse_ngsiem_query_plan,
+    validate_ngsiem_max_window_hours,
 )
 from .prompt import alert_for_prompt, build_prompt, build_system_prompt, output_instructions
 from .redact import Redactor
@@ -35,6 +39,7 @@ MAX_TRACE_ENTRIES = 60
 MAX_TRACE_ARG_CHARS = 300
 MIN_TOOL_RESULT_CHARS = 20000  # a whole Falcon alert is often longer than the chat's 8,000
 MAX_NGSIEM_CONTEXT_CHARS = 20000
+NGSIEM_QUERY_REPAIR_ATTEMPTS = 1
 _USAGE_TOKEN_FIELDS = (
     "input_tokens", "cached_input_tokens", "cache_write_tokens", "output_tokens",
     "total_tokens", "prompt_tokens", "completion_tokens",
@@ -127,16 +132,22 @@ def compact_trace(trace: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _combined_usage(main: Dict[str, Any], query_planner: Dict[str, Any]) -> Dict[str, Any]:
     """Include query-planning tokens in the triage run's aggregate usage."""
-    combined = dict(main or {})
+    combined = _merge_usage_counts(query_planner, main)
     if not query_planner:
         return combined
+    combined["ngsiem_query_planner"] = dict(query_planner)
+    return combined
+
+
+def _merge_usage_counts(main: Dict[str, Any], additional: Dict[str, Any]) -> Dict[str, Any]:
+    combined = dict(main or {})
+    additional = dict(additional or {})
     for key in _USAGE_TOKEN_FIELDS:
-        values = [value for value in (combined.get(key), query_planner.get(key)) if isinstance(value, (int, float))]
+        values = [value for value in (combined.get(key), additional.get(key)) if isinstance(value, (int, float))]
         if values:
             combined[key] = sum(values)
-    if "rounds" in combined or "rounds" in query_planner:
-        combined["rounds"] = list(query_planner.get("rounds") or []) + list(combined.get("rounds") or [])
-    combined["ngsiem_query_planner"] = dict(query_planner)
+    if "rounds" in combined or "rounds" in additional:
+        combined["rounds"] = list(combined.get("rounds") or []) + list(additional.get("rounds") or [])
     return combined
 
 
@@ -156,7 +167,9 @@ class TriageRunner:
         hide_analyst_decisions: bool = True,
         mask_emails: bool = True,
         intel: Any = None,
+        ngsiem_max_window_hours: int = MAX_NGSIEM_WINDOW_HOURS,
     ) -> None:
+        validate_ngsiem_max_window_hours(ngsiem_max_window_hours)
         self.provider = provider
         self.mcp_client = mcp_client
         self.agent_directory = agent_directory
@@ -169,6 +182,7 @@ class TriageRunner:
         self.trace_chars = trace_chars
         self.request_timeout_seconds = request_timeout_seconds
         self.repair_attempts = repair_attempts
+        self.ngsiem_max_window_hours = ngsiem_max_window_hours
 
     def _options(self, system_prompt: str, client: Any = None) -> Dict[str, Any]:
         return {
@@ -222,7 +236,6 @@ class TriageRunner:
             )
             endpoint_id = str(endpoint_id or "")
             validate_ngsiem_query(f'aid="{endpoint_id}"', expected_endpoint_id=endpoint_id)
-            start, end = build_ngsiem_window(detection.get("created_at"))
         except ValueError as exc:
             base["reason"] = str(exc)
             return base, json.dumps(base, ensure_ascii=False), None, {}
@@ -232,6 +245,7 @@ class TriageRunner:
             redactor.text(alert_for_prompt(detection)),
             detail_text,
             host_text,
+            self.ngsiem_max_window_hours,
         )
         try:
             plan = await self.provider.complete(
@@ -250,17 +264,92 @@ class TriageRunner:
             failed = {**base, "status": "error", "error": str(error)[:300]}
             text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
             return failed, text, None, planner_usage
+        proposed_plan_text = redactor.text(plan.text or "")
+        repair_attempts = 0
+        while True:
+            try:
+                proposed_query, window_hours = parse_ngsiem_query_plan(
+                    proposed_plan_text,
+                    max_window_hours=self.ngsiem_max_window_hours,
+                )
+                query = validate_ngsiem_query(proposed_query, expected_endpoint_id=endpoint_id)
+                break
+            except ValueError as exc:
+                validation_error = str(exc)
+                if repair_attempts >= NGSIEM_QUERY_REPAIR_ATTEMPTS:
+                    logger.warning(
+                        "LLM NGSIEM plan remains invalid after repair for detection %s: %s",
+                        detection.get("id"),
+                        validation_error,
+                    )
+                    failed = {
+                        **base,
+                        "status": "error",
+                        "error": f"LLM plan remains invalid after repair: {validation_error[:240]}",
+                        "query_repair_attempts": repair_attempts,
+                    }
+                    text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
+                    return failed, text, None, planner_usage
+
+                repair_attempts += 1
+                repair_prompt = build_ngsiem_query_repair_prompt(
+                    planner_prompt,
+                    proposed_plan_text,
+                    validation_error,
+                )
+                try:
+                    repair = await self.provider.complete(
+                        repair_prompt,
+                        **self._options(NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT),
+                    )
+                except Exception as repair_error:
+                    logger.warning(
+                        "LLM NGSIEM query repair failed for detection %s: %s",
+                        detection.get("id"),
+                        repair_error,
+                    )
+                    failed = {
+                        **base,
+                        "status": "error",
+                        "error": f"LLM query repair failed: {str(repair_error)[:240]}",
+                        "query_repair_attempts": repair_attempts,
+                    }
+                    text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
+                    return failed, text, None, planner_usage
+
+                planner_usage = _merge_usage_counts(planner_usage, dict(repair.usage or {}))
+                if not repair.success:
+                    error = repair.error or "LLM query repair returned an unsuccessful response"
+                    logger.warning(
+                        "LLM NGSIEM query repair failed for detection %s: %s",
+                        detection.get("id"),
+                        error,
+                    )
+                    failed = {
+                        **base,
+                        "status": "error",
+                        "error": f"LLM query repair failed: {str(error)[:240]}",
+                        "query_repair_attempts": repair_attempts,
+                    }
+                    text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
+                    return failed, text, None, planner_usage
+                proposed_plan_text = redactor.text(repair.text or "")
+
+        if repair_attempts:
+            base["query_repair_attempts"] = repair_attempts
         try:
-            query = validate_ngsiem_query(redactor.text(plan.text or ""), expected_endpoint_id=endpoint_id)
+            start, end = build_ngsiem_window(
+                detection.get("created_at"),
+                window_hours=window_hours,
+                max_window_hours=self.ngsiem_max_window_hours,
+            )
         except ValueError as exc:
-            logger.warning("LLM proposed invalid NGSIEM CQL for detection %s: %s", detection.get("id"), exc)
-            failed = {**base, "status": "error", "error": f"LLM proposed invalid CQL: {str(exc)[:240]}"}
-            text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, None, planner_usage
+            base["reason"] = str(exc)
+            return base, json.dumps(base, ensure_ascii=False), None, planner_usage
 
         base["query_source"] = "llm"
         arguments = {"query_string": query, "start": start, "end": end}
-        base.update({"query": query, "start": start, "end": end})
+        base.update({"query": query, "start": start, "end": end, "window_hours": window_hours})
         trace = {"kind": "tool", "name": "search_ngsiem", "arguments": arguments, "phase": "backend_execute"}
         try:
             raw = await self.mcp_client.call_tool("search_ngsiem", arguments)
@@ -337,7 +426,16 @@ class TriageRunner:
         soul, skills = self._load_files()
         # One redactor and one guarded client per job: <email-1> means the same address everywhere in it.
         redactor = Redactor(self.hide_analyst_decisions, self.mask_emails)
-        client = GuardedToolClient(self.mcp_client, self.allowed_tools, redactor) if self.mcp_client is not None else None
+        client = (
+            GuardedToolClient(
+                self.mcp_client,
+                self.allowed_tools,
+                redactor,
+                detection_id=str(detection.get("id") or "") or None,
+            )
+            if self.mcp_client is not None
+            else None
+        )
 
         detail_text = host_text = ""
         alert: Dict[str, Any] = {}

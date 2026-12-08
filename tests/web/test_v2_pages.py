@@ -9,11 +9,15 @@ def read(name: str) -> str:
     return (STATIC / name).read_text(encoding="utf-8")
 
 
-def test_the_poller_and_worker_toggles_are_switches():
+def test_poller_and_worker_switches_call_the_control_api():
     script = read("js/pages/triage.js")
-    assert "setAttribute('role', 'switch')" in script and "aria-checked" in script
-    assert "Start ${part}" in script and "Stop ${part}" in script  # the words stay
-    assert "window.confirm(" in script  # starting the worker still asks
+    assert "aria-pressed" in script
+    assert "toggleComponent(part)" in script
+    assert "window.confirm(" not in script
+    assert "controlTriage(part, action)" in script
+    template = (STATIC.parent / "templates" / "partials" / "pages" / "triage.html").read_text(encoding="utf-8")
+    assert 'id="triage-poller-toggle"' in template and 'id="triage-worker-toggle"' in template
+    assert 'aria-pressed="false"' in template
     assert ".triage-switch" in read("css/triage.css")
 
 

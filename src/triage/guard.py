@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, FrozenSet, List, Optional
 
+from .audit import record_tool_permission_decision
 from .redact import Redactor
 
 TRIAGE_TOOLS: FrozenSet[str] = frozenset({
@@ -36,10 +37,17 @@ def _without_status_filters(tool: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class GuardedToolClient:
-    def __init__(self, inner: Any, allowed: FrozenSet[str], redactor: Redactor) -> None:
+    def __init__(
+        self,
+        inner: Any,
+        allowed: FrozenSet[str],
+        redactor: Redactor,
+        detection_id: Optional[str] = None,
+    ) -> None:
         self._inner = inner
         self._allowed = allowed
         self._redactor = redactor
+        self._detection_id = detection_id
         self.blocked: List[str] = []
         self.seen: List[str] = []  # what the tools gave the model: the data its quotes are checked against
 
@@ -50,7 +58,19 @@ class GuardedToolClient:
     async def call_tool(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> str:
         if name not in self._allowed:
             self.blocked.append(name)
+            record_tool_permission_decision(
+                self._detection_id,
+                name,
+                "deny",
+                "Tool is not in the triage read-only allowlist",
+            )
             return json.dumps({"error": {"code": -32601, "message": f"Tool not available in triage: {name}"}})
+        record_tool_permission_decision(
+            self._detection_id,
+            name,
+            "allow",
+            "Tool is in the triage read-only allowlist",
+        )
         if self._redactor.blind and arguments:
             arguments = {k: v for k, v in arguments.items() if k not in _STATUS_FILTER_ARGS}
         result = await self._inner.call_tool(name, arguments)

@@ -6,6 +6,8 @@ import pytest
 
 from src.triage.guard import TRIAGE_TOOLS, GuardedToolClient
 from src.triage.redact import Redactor
+from src.db.engine import get_engine, session_scope
+from src.db.models import ToolPermissionAudit
 
 ALL_TOOLS = [
     "list_detections", "get_detection_details", "list_endpoints", "get_endpoint_summary",
@@ -50,6 +52,22 @@ async def test_a_tool_outside_the_list_is_refused_and_not_executed():
     assert "not available in triage" in json.loads(result)["error"]["message"]
     assert inner.calls == []
     assert guard.blocked == ["isolate_endpoint"]
+
+
+@pytest.mark.asyncio
+async def test_allow_and_deny_decisions_are_persisted_without_tool_arguments():
+    inner = FakeInner()
+    guard = GuardedToolClient(inner, TRIAGE_TOOLS, Redactor(), detection_id="det-1")
+
+    await guard.call_tool("list_endpoints", {})
+    await guard.call_tool("isolate_endpoint", {"endpoint_id": "sensitive-host"})
+
+    with session_scope(get_engine()) as session:
+        rows = session.query(ToolPermissionAudit).order_by(ToolPermissionAudit.decision).all()
+        decisions = [(row.detection_id, row.tool_name, row.decision, row.reason) for row in rows]
+    assert ("det-1", "list_endpoints", "allow", "Tool is in the triage read-only allowlist") in decisions
+    assert ("det-1", "isolate_endpoint", "deny", "Tool is not in the triage read-only allowlist") in decisions
+    assert all("sensitive-host" not in row.reason for row in rows)
 
 
 @pytest.mark.asyncio

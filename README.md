@@ -10,7 +10,7 @@ An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict
 2. The worker triages each new alert with an AI model and stores a **finding**: verdict, assessment, the skill's checks with quoted evidence, a confidence percentage computed from them, and recommendations. The agent writes in Bahasa Indonesia. Its persona is in `agent/soul.md` and its checklists in `agent/skills/`.
 3. You read the alerts and the findings on the **Detection** page. The **Triage** page runs the pipeline.
 
-Before the triage analysis runs, a separate LLM call proposes a host-scoped CQL query from the redacted alert context. The backend validates and executes it over a maximum 24-hour window, capped at 100 events. The analysis model gets the results as evidence plus four alert/host read tools; it never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [docs/guides/triage.md](docs/guides/triage.md).
+Before the triage analysis runs, a separate LLM call proposes a host-scoped CQL query and chooses a search duration based on the redacted alert context. Set the maximum duration (1 hour to 7 days) on the Triage page; the backend validates the CQL, bounds the duration, centers the window on the detection time, and caps results at 100 events. The analysis model gets the results as evidence plus four alert/host read tools; it never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [docs/guides/triage.md](docs/guides/triage.md).
 
 | MCP tool | What it does |
 | --- | --- |
@@ -18,7 +18,7 @@ Before the triage analysis runs, a separate LLM call proposes a host-scoped CQL 
 | `get_detection_details` | Severity, tactic and technique, file, hash, process, command line, user |
 | `list_endpoints` | Falcon-managed hosts, most recently seen first |
 | `get_endpoint_summary` | Hostname, platform, last seen, primary user, isolation state |
-| `search_ngsiem` | Endpoint-scoped CQL search, max 24 hours and 100 events |
+| `search_ngsiem` | Endpoint-scoped CQL search, max 7 days and 100 events |
 
 ## Quick start
 
@@ -70,7 +70,7 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 | --- | --- |
 | Home | The opening page: waiting and triaged counts, alerts per day, verdicts, what still needs a decision |
 | Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
-| Triage | Start and stop the poller and the worker, see the pipeline and the queue |
+| Triage | See the external worker, pipeline and queue status |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |
 | Agent | Edit the agent's persona and its skills (what to check for each kind of alert), with version history |
 | AI provider, MCP | Which model answers (Open WebUI, OpenAI, OpenRouter, or any OpenAI-compatible URL) and the MCP listener |
@@ -79,16 +79,19 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 | Audit, Reports | Sign-ins and chats; saved write-ups |
 | Settings, Setup | Appearance, general options, console account, the setup wizard |
 
-## Triage worker (no UI needed)
+## Separate API and triage worker
 
 ```bash
-python -m src.triage.worker          # poll Falcon, triage every new alert, store a finding for each
-python -m src.triage.worker --once   # one poll, work the queue dry, exit
+docker compose up -d --build        # starts the API and always-on triage-worker separately
+python -m src.triage.worker          # local alternative: run beside python app.py
+python -m src.triage.worker --once   # one poll, reconcile and drain the queue, then exit
 ```
 
-Several workers can share one PostgreSQL. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, the queue and the stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
+The Triage page reports worker heartbeats and lets an admin control Falcon polling and job processing, including interval, alert scope, look-back, poll limit and concurrency. The separate worker service must still be running under Docker or another process supervisor; the API does not spawn operating-system processes. The API and worker share PostgreSQL in Compose. Several workers can share that database; job leases prevent duplicate claims and a PostgreSQL advisory lock elects one Falcon poller. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, queue and stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
 
-Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
+Production Compose uses PostgreSQL. For local development and tests, set `DATABASE_URL` to PostgreSQL or leave it unset to use SQLite at `data/ai_controller/samigpt.db`.
+
+The console currently has one configured administrator account. All authenticated API and UI access is admin-only; an Analyst role and webhook ingestion endpoint are not enabled yet.
 
 ### IOC enrichment (file hashes)
 

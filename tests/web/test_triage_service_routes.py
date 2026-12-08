@@ -1,112 +1,110 @@
-"""/api/triage/service: start and stop the poller and worker. The service itself is faked here; its real
-behaviour is covered in tests/triage/test_service.py."""
+"""The API reads external worker heartbeats and cannot control the worker process."""
+
+from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
 from src.ai_controller.web.server import app
-from src.triage import service as service_module
-from src.triage.service import ServiceError
+from src.triage.queue import get_queue
+from src.triage.worker_status import WorkerStatusStore
 
 from tests.web.helpers import signed_in_client as _client
 
 
-class FakeService:
-    def __init__(self):
-        self.calls = []
-        self.refuse = None
-        self.ready = {"poller": {"ok": True, "reason": None}, "worker": {"ok": True, "reason": None}}
-        self.poller_state = "stopped"
-        self.worker_state = "stopped"
-
-    def readiness(self):
-        return self.ready
-
-    def status(self):
-        return {
-            "poller": {"state": self.poller_state, "error": None, "last_poll": None},
-            "worker": {"state": self.worker_state, "error": None, "running": [], "processed": 0, "failed": 0},
-        }
-
-    def _do(self, name, *args):
-        self.calls.append((name,) + args)
-        if self.refuse:
-            raise self.refuse
-
-    async def start_poller(self, interval, hours, include_closed, max_alerts):
-        self._do("start_poller", interval, hours, include_closed, max_alerts)
-        self.poller_state = "running"
-
-    async def stop_poller(self):
-        self._do("stop_poller")
-        self.poller_state = "stopped"
-
-    async def start_worker(self, concurrency):
-        self._do("start_worker", concurrency)
-        self.worker_state = "running"
-
-    async def stop_worker(self):
-        self._do("stop_worker")
-        self.worker_state = "stopped"
-
-
-def _fake(monkeypatch):
-    fake = FakeService()
-    monkeypatch.setattr(service_module, "_service", fake)
-    return fake
-
-
-def test_the_controls_need_a_login():
+def test_worker_status_requires_an_admin_session():
     client = TestClient(app, base_url="https://testserver")
     assert client.get("/api/triage/service").status_code in (401, 403)
+
+
+def test_worker_controls_require_an_admin_session():
+    client = TestClient(app, base_url="https://testserver")
     assert client.post("/api/triage/service/worker/start").status_code in (401, 403)
 
 
-def test_status_includes_whether_each_part_can_start(tmp_path, monkeypatch):
-    fake = _fake(monkeypatch)
-    fake.ready["worker"] = {"ok": False, "reason": "No model is configured."}
+def test_status_reads_the_separate_workers_database_heartbeat(tmp_path):
+    status_store = WorkerStatusStore(get_queue().engine)
+    status_store.heartbeat(
+        "triage-worker-test",
+        datetime.now(timezone.utc).replace(tzinfo=None),
+        {
+            "poller": {
+                "state": "running",
+                "last_poll": {"leader": True, "new": 2},
+                "last_poll_at": "2026-12-08T00:00:00Z",
+            },
+            "worker": {
+                "state": "running",
+                "name": "triage-worker-test",
+                "running": [],
+                "processed": 4,
+                "failed": 1,
+            },
+        },
+    )
+
     body = _client(tmp_path).get("/api/triage/service").json()
-    assert body["poller"]["state"] == "stopped" and body["worker"]["state"] == "stopped"
-    assert body["ready"]["worker"] == {"ok": False, "reason": "No model is configured."}
+    assert body["mode"] == "external"
+    assert body["poller"]["state"] == "running"
+    assert body["worker"]["state"] == "running"
+    assert body["worker"]["processed"] == 4
+    assert body["controls"]["poller_enabled"] is True
+    assert body["controls"]["worker_enabled"] is True
+    assert body["controls"]["poll_interval_seconds"] == 120
 
 
-def test_the_poller_and_worker_start_and_stop_separately(tmp_path, monkeypatch):
-    fake = _fake(monkeypatch)
+def test_admin_can_start_and_stop_components_through_persisted_controls(tmp_path):
     client = _client(tmp_path)
-
-    body = client.post("/api/triage/service/poller/start", json={"interval_seconds": 30, "hours_back": 48, "include_closed": True, "max_alerts": 10}).json()
-    assert body["poller"]["state"] == "running" and body["worker"]["state"] == "stopped"
-    assert fake.calls == [("start_poller", 30, 48, True, 10)]
-
-    body = client.post("/api/triage/service/worker/start", json={"concurrency": 3}).json()
-    assert body["worker"]["state"] == "running" and body["poller"]["state"] == "running"
-    assert fake.calls[-1] == ("start_worker", 3)
-
-    assert client.post("/api/triage/service/worker/stop").json()["worker"]["state"] == "stopped"
-    assert client.post("/api/triage/service/poller/stop").json()["poller"]["state"] == "stopped"
+    assert client.post("/api/triage/service/poller/stop").json()["controls"]["poller_enabled"] is False
+    assert client.post("/api/triage/service/worker/stop").json()["controls"]["worker_enabled"] is False
+    assert client.get("/api/triage/service").json()["controls"]["poller_enabled"] is False
+    assert client.post("/api/triage/service/poller/start").json()["controls"]["poller_enabled"] is True
+    assert client.post("/api/triage/service/worker/start").json()["controls"]["worker_enabled"] is True
 
 
-def test_a_start_without_a_body_uses_the_defaults(tmp_path, monkeypatch):
-    fake = _fake(monkeypatch)
+def test_admin_can_update_poller_and_worker_settings(tmp_path):
     client = _client(tmp_path)
-    assert client.post("/api/triage/service/poller/start").status_code == 200
-    assert client.post("/api/triage/service/worker/start").status_code == 200
-    assert fake.calls == [("start_poller", None, None, False, None), ("start_worker", None)]  # open alerts only by default
+    settings = {
+        "poll_interval_seconds": 300,
+        "hours_back": 72,
+        "include_closed": True,
+        "max_alerts": 10,
+        "concurrency": 3,
+        "ngsiem_max_window_hours": 72,
+    }
+
+    response = client.put("/api/triage/service/settings", json=settings)
+    assert response.status_code == 200
+    assert {key: response.json()["controls"][key] for key in settings} == settings
+    assert response.json()["controls"]["settings_configured"] is True
+    assert client.get("/api/triage/service").json()["controls"]["include_closed"] is True
 
 
-def test_a_refusal_comes_back_with_its_reason(tmp_path, monkeypatch):
-    fake = _fake(monkeypatch)
+def test_invalid_worker_settings_are_rejected(tmp_path):
     client = _client(tmp_path)
+    response = client.put(
+        "/api/triage/service/settings",
+        json={
+            "poll_interval_seconds": 7,
+            "hours_back": 24,
+            "include_closed": False,
+            "max_alerts": 200,
+            "concurrency": 2,
+            "ngsiem_max_window_hours": 168,
+        },
+    )
+    assert response.status_code == 422
 
-    fake.refuse = ServiceError("No model is configured for the AI provider.")
-    response = client.post("/api/triage/service/worker/start")
-    assert response.status_code == 400 and "No model" in response.json()["detail"]
 
-    fake.refuse = ServiceError("The worker is already running.", conflict=True)
-    assert client.post("/api/triage/service/worker/start").status_code == 409
-    assert client.post("/api/triage/service/worker/stop").status_code == 409
-
-
-def test_a_body_of_the_wrong_type_is_rejected(tmp_path, monkeypatch):
-    fake = _fake(monkeypatch)
-    response = _client(tmp_path).post("/api/triage/service/worker/start", json={"concurrency": "many"})
-    assert response.status_code == 422 and fake.calls == []
+def test_ngsiem_window_setting_cannot_exceed_seven_days(tmp_path):
+    response = _client(tmp_path).put(
+        "/api/triage/service/settings",
+        json={
+            "poll_interval_seconds": 120,
+            "hours_back": 24,
+            "include_closed": False,
+            "max_alerts": 200,
+            "concurrency": 2,
+            "ngsiem_max_window_hours": 720,
+        },
+    )
+    assert response.status_code == 422

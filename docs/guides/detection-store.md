@@ -27,7 +27,7 @@ Falcon ──list──▶ keep those inside hours_back ──▶ ingest ──�
 
 1. The poller asks Falcon for **endpoint alerts** (`product:'epp'`, open ones only by default, newest first) and keeps the ones created in the last `hours_back` hours (only this window is read, so a first run does not triage old history).
 2. **Ingest** stores each one. A Falcon ID that is already stored is ignored. A detection that repeats an earlier incident is stored as a `duplicate` and counted on the original.
-3. The poller queues one job for every stored detection that is still `new`. The [triage worker](triage.md) takes the jobs, most severe first, and stores a finding for each.
+3. The poller queues new detections, and the worker's periodic reconciliation scheduler recovers any stored detection still marked `new`. The [triage worker](triage.md) takes jobs most severe first and stores a finding for each.
 
 ## States
 
