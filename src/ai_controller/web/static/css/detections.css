@@ -155,8 +155,28 @@
 .det-list li + li { margin-top: 4px; }
 .det-args { color: var(--color-text-muted); font-family: var(--font-mono); font-size: 11px; }
 
-.det-recs { display: flex; flex-direction: column; gap: 8px; }
-.det-rec { display: flex; align-items: baseline; gap: 10px; }
+.det-recs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: rec; }
+.det-rec {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+    counter-increment: rec;
+}
+.det-rec::before {
+    content: counter(rec);
+    flex: none;
+    min-width: 20px;
+    border-radius: 999px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    color: var(--color-text-inverse);
+    background: var(--color-accent);
+}
 
 .det-kind {
     flex: none;
@@ -297,3 +317,106 @@
     font-size: 12px;
     color: var(--color-code);
 }
+
+/* Tabs of the detail panel */
+.det-tabs {
+    display: flex;
+    gap: 4px;
+    margin-top: 14px;
+    padding: 4px;
+    background: var(--color-sunken);
+    border-radius: var(--radius);
+}
+
+.det-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 8px;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.det-tab:hover { color: var(--color-text); }
+.det-tab.is-active { background: var(--color-accent); color: var(--color-text-inverse); font-weight: 600; }
+
+/* Verdict card: the ring is the share of checks whose quote was found. */
+.det-verdict {
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid var(--tone, var(--color-border));
+    border-radius: var(--radius-lg);
+    background: var(--color-elevated);
+}
+
+.det-verdict-row { display: flex; align-items: center; gap: 14px; }
+.det-verdict-name { display: block; font-size: 20px; color: var(--color-text-strong); }
+.det-verdict-count { margin: 2px 0 0; font-size: 12px; color: var(--color-text-muted); }
+
+.det-ring {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: conic-gradient(var(--tone, var(--color-accent)) calc(var(--ring, 0) * 1%), var(--color-muted-bg) 0);
+}
+
+.det-ring span {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--color-elevated);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text-strong);
+}
+
+/* List rows: the bar at the left is the severity, the marks are the proven checks. */
+.det-row { --row-tone: var(--color-border); }
+.det-row.row-critical { --row-tone: var(--color-danger); }
+.det-row.row-high { --row-tone: var(--color-high); }
+.det-row.row-medium { --row-tone: var(--color-info); }
+.det-row td:first-child { box-shadow: inset 3px 0 0 var(--row-tone); }
+.det-table td { padding-top: 12px; padding-bottom: 12px; }
+
+.det-meter { display: flex; gap: 3px; margin-top: 6px; }
+.det-meter span { width: 12px; height: 5px; border-radius: 2px; background: var(--color-border); }
+.det-meter span.is-on { background: var(--color-text); }
+
+.det-detail { border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+
+/* Process chain on the alert tab */
+.det-chain { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.det-chain li {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+}
+
+.det-chain li + li::before {
+    content: "";
+    position: absolute;
+    top: -11px;
+    left: 20px;
+    height: 10px;
+    border-left: 2px solid var(--color-border);
+}
+
+.det-chain li.is-alert { border-color: var(--color-danger); background: var(--color-danger-bg); }
+.det-chain code { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-strong); overflow-wrap: anywhere; }
+.det-chain span { flex: none; font-size: 11px; color: var(--color-text-muted); }

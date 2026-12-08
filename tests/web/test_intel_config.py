@@ -8,12 +8,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from src.ai_controller.web import routes_integrations
+from src.ai_controller.web.routes import integrations as routes_integrations
 from src.ai_controller.web.server import app
 from src.integrations.intel.base import SourceResult
 from src.integrations.intel.service import get_intel_service, reset_intel_service
 
 from tests.web.test_integrations import FALCON, _client
+from src.ai_controller.web.page_loader import render_template
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
 VT_KEY = "vt" + "0123456789abcdef" * 4
@@ -184,9 +185,9 @@ def test_the_test_needs_a_key(tmp_path, monkeypatch):
 
 # -- the page ------------------------------------------------------------------------
 def test_the_intel_card_has_a_configure_form():
-    index = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-    script = (WEB / "static" / "integrations_settings.js").read_text(encoding="utf-8")
-    api = (WEB / "static" / "api.js").read_text(encoding="utf-8")
+    index = render_template("index.html")
+    script = (WEB / "static" / "js" / "pages" / "integrations_settings.js").read_text(encoding="utf-8")
+    api = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
     for marker in ('id="integration-configure-intel"', 'id="intel-form"', 'id="intel-enabled"', 'id="intel-vt-key"',
                    'id="intel-abusech-key"', 'id="intel-vt-rpm"', 'id="intel-clear-vt"', 'id="intel-clear-abusech"', 'id="intel-save"'):
         assert marker in index, marker

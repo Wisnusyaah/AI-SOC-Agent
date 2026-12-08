@@ -2,12 +2,17 @@
 
 import re
 from pathlib import Path
+from src.ai_controller.web.page_loader import render_template
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
-INDEX = (WEB / "templates" / "index.html").read_text(encoding="utf-8")
-APP_JS = (WEB / "static" / "app.js").read_text(encoding="utf-8")
-API_JS = (WEB / "static" / "api.js").read_text(encoding="utf-8")
-DETECTIONS_JS = (WEB / "static" / "detections.js").read_text(encoding="utf-8")
+INDEX = render_template("index.html")
+APP_JS = (WEB / "static" / "js" / "shell" / "app.js").read_text(encoding="utf-8")
+API_JS = (WEB / "static" / "js" / "core" / "api.js").read_text(encoding="utf-8")
+# The list and the detail panel are two files; every rule below holds for both together.
+DETECTIONS_JS = "".join(
+    (WEB / "static" / "js" / "pages" / name).read_text(encoding="utf-8")
+    for name in ("detections.js", "detection_detail.js")
+)
 DETECTIONS_CSS = (WEB / "static" / "css" / "detections.css").read_text(encoding="utf-8")
 
 
@@ -15,14 +20,14 @@ def test_the_page_is_in_the_shell():
     for marker in (
         'id="nav-detection"', 'data-nav="detection"', 'id="detection-content"', 'id="detection-segments"',
         'id="detection-table"', 'id="detection-detail"', 'id="detection-refresh"', 'id="detection-filter"',
-        "/static/detections.js", "/static/css/detections.css",
+        "/static/js/pages/detections.js", "/static/css/detections.css",
     ):
         assert marker in INDEX, marker
-    assert INDEX.index('id="nav-sessions"') < INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"')
+    assert INDEX.index('id="nav-detection"') < INDEX.index('id="nav-triage"') < INDEX.index('id="nav-sessions"')
 
 
 def test_the_page_is_loaded_before_the_app_and_registered():
-    assert INDEX.index("/static/detections.js") < INDEX.index("/static/app.js")
+    assert INDEX.index("/static/js/pages/detections.js") < INDEX.index("/static/js/shell/app.js")
     assert "'detection'" in APP_JS and "new DetectionsManager(this)" in APP_JS
     assert "detectionsManager.load()" in APP_JS and "detectionsManager.stop()" in APP_JS
 
@@ -96,3 +101,20 @@ def test_a_failed_alert_without_a_finding_can_be_retried():
 def test_the_page_shows_the_stored_intel_as_text_only():
     assert "finding.intel" in DETECTIONS_JS and "Intel hash" in DETECTIONS_JS
     assert "Intel tidak tersedia" in DETECTIONS_JS  # a lookup that failed is shown, not hidden
+
+
+def test_the_detail_has_four_tabs_and_keeps_the_chosen_one():
+    for tab in ("checks", "alert", "intel", "trace"):
+        assert f"'{tab}'" in DETECTIONS_JS, tab
+    assert "data-det-tab" in DETECTIONS_JS or "dataset.detTab" in DETECTIONS_JS
+    assert "detOrderChecks(" in DETECTIONS_JS
+    assert "scrollTop" in DETECTIONS_JS  # the 8-second refresh keeps the analyst's place
+
+
+def test_the_detail_is_loaded_before_the_list():
+    assert INDEX.index("/static/js/pages/detection_detail.js") < INDEX.index("/static/js/pages/detections.js")
+
+
+def test_the_alert_tab_draws_the_process_chain_when_the_names_are_stored():
+    for marker in ("Process chain", "payload.grandparent", "payload.parent", "processChain("):
+        assert marker in DETECTIONS_JS, marker

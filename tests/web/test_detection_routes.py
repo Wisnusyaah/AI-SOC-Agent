@@ -104,3 +104,14 @@ def test_a_finding_without_a_lookup_has_no_intel(tmp_path):
     client = _client(tmp_path)
     _seed()
     assert client.get("/api/detections/cid:ind:aid:1001").json()["detection"]["finding"]["intel"] is None
+
+
+def test_alerts_per_day_is_not_mistaken_for_a_detection_id(tmp_path):
+    client = _client(tmp_path)
+    _seed()
+    body = client.get("/api/detection-store/daily").json()
+    assert body["success"] is True and len(body["days"]) == 7
+    assert set(body["days"][0]) == {"date", "count"}
+    assert len(client.get("/api/detection-store/daily", params={"days": 30}).json()["days"]) == 30
+    for bad in (0, 31):
+        assert client.get("/api/detection-store/daily", params={"days": bad}).status_code == 422

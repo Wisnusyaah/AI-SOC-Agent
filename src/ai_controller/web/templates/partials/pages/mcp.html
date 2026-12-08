@@ -1,0 +1,77 @@
+                    <div id="mcp-content" class="settings-content" style="display: none;">
+                        <div class="session-header">
+                            <div class="page-heading">
+                                <h2>MCP Server</h2>
+                                <p class="page-caption">Separate HTTP listener from this web UI. Cursor and Claude can still use stdio.</p>
+                            </div>
+                            <div class="session-actions">
+                                <div class="settings-action-group">
+                                    <span id="mcp-status-badge" class="status-badge">Unknown</span>
+                                    <button id="mcp-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
+                                </div>
+                                <div class="settings-action-group">
+                                    <button id="mcp-start-btn" class="btn btn-primary btn-sm">Start</button>
+                                    <button id="mcp-stop-btn" class="btn btn-secondary btn-sm">Stop</button>
+                                    <button id="mcp-restart-btn" class="btn btn-secondary btn-sm">Restart</button>
+                                </div>
+                                <button id="mcp-save-btn" class="btn btn-primary btn-sm">Save</button>
+                            </div>
+                        </div>
+                        <div class="settings-body settings-grid">
+                            <section class="settings-card" id="mcp-health-card">
+                                <h3>Health</h3>
+                                <dl id="mcp-health-details" class="health-details">
+                                    <div><dt>Status</dt><dd id="mcp-health-status">—</dd></div>
+                                    <div><dt>Bind</dt><dd id="mcp-health-bind">—</dd></div>
+                                    <div><dt>Tools</dt><dd id="mcp-health-tools">—</dd></div>
+                                    <div><dt>Started</dt><dd id="mcp-health-started">—</dd></div>
+                                </dl>
+                                <div id="mcp-integrations" class="integration-pills"></div>
+                                <p id="mcp-last-error" class="settings-status is-error" hidden></p>
+                            </section>
+                            <section class="settings-card" id="mcp-connect-card">
+                                <h3>How to connect</h3>
+                                <div class="settings-field">
+                                    <p class="settings-help">MCP Streamable HTTP (Open WebUI and standard MCP clients)</p>
+                                    <pre id="mcp-http-snippet" class="code-block"></pre>
+                                </div>
+                                <div class="settings-field">
+                                    <p class="settings-help">Stdio (Cursor IDE, Claude Desktop)</p>
+                                    <pre class="code-block">python -m src.mcp.mcp_server</pre>
+                                </div>
+                            </section>
+                            <section class="settings-card" id="mcp-listener-card">
+                                <h3>Listener</h3>
+                                <div class="settings-fields-grid">
+                                    <div class="settings-toggle-row">
+                                        <label class="settings-toggle">
+                                            <input type="checkbox" id="mcp-enabled">
+                                            <span class="toggle-label">MCP HTTP server enabled</span>
+                                        </label>
+                                        <label class="settings-toggle">
+                                            <input type="checkbox" id="mcp-auto-start">
+                                            <span class="toggle-label">Auto-start with the web interface</span>
+                                        </label>
+                                    </div>
+                                    <div class="settings-field">
+                                        <label for="mcp-host">Host</label>
+                                        <input type="text" id="mcp-host" placeholder="127.0.0.1">
+                                        <p class="settings-help">Use <code>0.0.0.0</code> as the bind host for remote clients.</p>
+                                    </div>
+                                    <div class="settings-field">
+                                        <label for="mcp-port">Port</label>
+                                        <input type="number" id="mcp-port" min="1" max="65535" value="8082">
+                                    </div>
+                                    <div class="settings-field settings-field-wide">
+                                        <label for="mcp-public-url">Public URL</label>
+                                        <input type="text" id="mcp-public-url" placeholder="https://10.10.10.33:8082/mcp">
+                                        <p class="settings-help">A concrete host or IP. Disable TLS only on a trusted private network.</p>
+                                    </div>
+                                    <label class="settings-toggle settings-field-wide">
+                                        <input type="checkbox" id="mcp-tls" checked>
+                                        <span class="toggle-label">Use TLS (recommended)</span>
+                                    </label>
+                                </div>
+                            </section>
+                        </div>
+                    </div>

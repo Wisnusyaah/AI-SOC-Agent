@@ -242,6 +242,26 @@ class DetectionStore:
         with session_scope(self.engine) as session:
             return [self._record(row) for row in session.scalars(query).all()]
 
+    def daily_counts(self, days: int = 7, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+        """Alerts Falcon raised on each of the last ``days`` days (UTC), oldest first. Repeats are not counted."""
+        now = now or _utcnow()
+        if now.tzinfo:
+            now = now.astimezone(timezone.utc).replace(tzinfo=None)
+        today = now.date()
+        first = today - timedelta(days=days - 1)
+        counts = {first + timedelta(days=n): 0 for n in range(days)}
+        with session_scope(self.engine) as session:
+            created = session.scalars(
+                sa.select(Detection.created_at).where(
+                    Detection.state != DUPLICATE,
+                    Detection.created_at >= datetime.combine(first, datetime.min.time()),
+                )
+            ).all()
+        for moment in created:
+            if moment.date() in counts:
+                counts[moment.date()] += 1
+        return [{"date": day.isoformat(), "count": count} for day, count in counts.items()]
+
     def summary(self) -> Dict[str, Any]:
         with session_scope(self.engine) as session:
             counts = dict(

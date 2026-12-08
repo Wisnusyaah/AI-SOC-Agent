@@ -31,7 +31,7 @@ logger = get_logger("sami.web.auth")
 COOKIE_NAME = "sami_session"
 PUBLIC_PATHS = frozenset({"/login", "/api/auth/login", "/api/auth/status"})
 SETUP_PAGE = "/setup"
-SETUP_STATIC_PATHS = frozenset({"/static/setup.js", "/static/css/setup.css"})
+SETUP_STATIC_PATHS = frozenset({"/static/js/pages/setup.js", "/static/css/setup.css"})
 # Reachable without a session only while no console password exists.
 SETUP_OPEN_PATHS = frozenset({
     "/api/setup/status",
@@ -44,7 +44,7 @@ PUBLIC_STATIC_PATHS = frozenset(
         "/static/css/tokens.css",
         "/static/css/base.css",
         "/static/css/login.css",
-        "/static/theme.js",
+        "/static/js/core/theme.js",
     }
 )
 WEAK_PASSWORD_VALUES = frozenset({"", "changeme", "admin", "password", "secret"})

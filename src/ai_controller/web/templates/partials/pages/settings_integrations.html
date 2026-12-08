@@ -1,0 +1,96 @@
+                    <div id="settings-integrations-content" class="settings-content" data-settings-page-content="integrations" style="display: none;">
+                        <div class="session-header">
+                            <div>
+                                <h2>Integrations</h2>
+                                <p class="settings-header-copy">Check configuration and connectivity across the services SamiGPT depends on.</p>
+                            </div>
+                            <div class="session-actions">
+                                <span id="integrations-summary-value" class="integration-summary">— configured</span>
+                                <button type="button" id="integrations-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="settings-body">
+                            <section class="integration-overview" aria-labelledby="integrations-overview-title">
+                                <div>
+                                    <h3 id="integrations-overview-title">Connection center</h3>
+                                    <p>Check configuration and run a connection test. Credentials stay on the server.</p>
+                                </div>
+                                <div class="integration-legend" aria-label="Status legend">
+                                    <span><i class="legend-dot is-configured"></i>Configured</span>
+                                    <span><i class="legend-dot is-unconfigured"></i>Needs setup</span>
+                                </div>
+                            </section>
+                            <p id="integrations-page-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                            <div id="integrations-grid" class="integrations-grid" aria-live="polite"></div>
+                            <section id="integration-configure" class="integration-configure" hidden>
+                                <div class="integration-configure-bar">
+                                    <h3 id="integration-configure-title">Configure</h3>
+                                    <button type="button" id="integration-configure-back" class="btn btn-secondary btn-sm">Back</button>
+                                </div>
+                                <div id="integration-configure-host">
+                                    <div id="integration-configure-edr" hidden>
+                                        <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with only <strong>Alerts: Read</strong> and <strong>Hosts: Read</strong>. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
+                                        <form id="edr-form" autocomplete="off" novalidate>
+                                            <div class="settings-field">
+                                                <label for="edr-cloud">Falcon cloud</label>
+                                                <select id="edr-cloud">
+                                                    <option value="us-1">US-1 (api.crowdstrike.com)</option>
+                                                    <option value="us-2">US-2 (api.us-2.crowdstrike.com)</option>
+                                                    <option value="eu-1">EU-1 (api.eu-1.crowdstrike.com)</option>
+                                                    <option value="gov-1">US-GOV-1</option>
+                                                    <option value="custom">Custom URL</option>
+                                                </select>
+                                            </div>
+                                            <div class="settings-field" id="edr-url-field" hidden>
+                                                <label for="edr-base-url">API URL</label>
+                                                <input id="edr-base-url" type="text" placeholder="https://api.example.crowdstrike.com" autocomplete="off">
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="edr-client-id">Client ID</label>
+                                                <input id="edr-client-id" type="text" autocomplete="off" spellcheck="false">
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="edr-client-secret">Client secret</label>
+                                                <input id="edr-client-secret" type="password" autocomplete="new-password" spellcheck="false">
+                                                <p class="settings-help">Leave the masked value as it is to keep the saved one.</p>
+                                            </div>
+                                            <label class="settings-check"><input id="edr-verify-ssl" type="checkbox" checked> Verify the TLS certificate</label>
+                                            <p id="edr-storage" class="settings-help"></p>
+                                            <p id="edr-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                                            <div class="settings-actions">
+                                                <button type="submit" id="edr-save" class="btn btn-primary btn-sm">Save and test</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                    <div id="integration-configure-intel" hidden>
+                                        <p class="settings-help">Before the agent judges an alert, it looks up the SHA256 of the process, its parent and its grandparent here. <strong>Only the hash is sent</strong>: no host name, path, user or file. Keys are saved in <code>config.json</code> on this machine and only shown masked afterwards. "Not found" or "clean" never counts as proof that a file is allowed.</p>
+                                        <form id="intel-form" autocomplete="off" novalidate>
+                                            <label class="settings-check"><input id="intel-enabled" type="checkbox" checked> Look up file hashes during triage</label>
+                                            <div class="settings-field">
+                                                <label for="intel-abusech-key">abuse.ch key (MalwareBazaar and ThreatFox)</label>
+                                                <input id="intel-abusech-key" type="password" autocomplete="new-password" spellcheck="false">
+                                                <p class="settings-help">One free key from <code>auth.abuse.ch</code> covers both. Leave the masked value as it is to keep the saved one.</p>
+                                                <label class="settings-check"><input id="intel-clear-abusech" type="checkbox"> Remove the saved abuse.ch key</label>
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="intel-vt-key">VirusTotal key</label>
+                                                <input id="intel-vt-key" type="password" autocomplete="new-password" spellcheck="false">
+                                                <p class="settings-help">The free key allows 4 requests a minute and its terms exclude commercial use and business workflows. A company SOC needs a licensed key.</p>
+                                                <label class="settings-check"><input id="intel-clear-vt" type="checkbox"> Remove the saved VirusTotal key</label>
+                                            </div>
+                                            <div class="settings-field">
+                                                <label for="intel-vt-rpm">VirusTotal requests per minute</label>
+                                                <input id="intel-vt-rpm" type="number" min="0" max="1000" step="1" value="4">
+                                                <p class="settings-help">0 means no limit (licensed key). New values apply to the next alert; no restart needed.</p>
+                                            </div>
+                                            <p id="intel-storage" class="settings-help"></p>
+                                            <p id="intel-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                                            <div class="settings-actions">
+                                                <button type="submit" id="intel-save" class="btn btn-primary btn-sm">Save</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>

@@ -1,0 +1,33 @@
+                    <div id="reports-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Reports</h2>
+                                <p class="page-caption">Finished investigation write-ups.</p>
+                            </div>
+                            <input id="reports-search" class="page-filter" type="search" placeholder="Search write-ups" aria-label="Search write-ups" hidden>
+                        </div>
+                        <div class="page-body" id="reports-body">
+                            <p id="reports-status" class="page-status" role="status" hidden></p>
+                            <div id="reports-empty" class="empty-state page-empty" hidden>
+                                <div class="empty-state-body">
+                                    <h2>No finished write-ups yet</h2>
+                                    <p>When a session finishes an investigation, the reply is collected here.</p>
+                                    <button type="button" id="reports-open-sessions" class="btn btn-primary">Open sessions</button>
+                                </div>
+                            </div>
+                            <div id="reports-layout" class="library-layout page-split" hidden>
+                                <nav id="reports-list" class="library-list" aria-label="Write-ups"></nav>
+                                <div class="report-read">
+                                    <div class="report-read-head">
+                                        <div class="page-heading">
+                                            <h3 id="reports-read-title">Report</h3>
+                                            <p id="reports-read-command" class="page-caption"></p>
+                                            <p class="page-caption"><time id="reports-read-time"></time> · <span id="reports-read-status"></span></p>
+                                        </div>
+                                        <button type="button" id="reports-open-session" class="btn btn-secondary btn-sm">Open session</button>
+                                    </div>
+                                    <article id="reports-doc" class="library-doc markdown-content"></article>
+                                </div>
+                            </div>
+                        </div>
+                    </div>

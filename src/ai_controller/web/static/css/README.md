@@ -1,12 +1,12 @@
 # CSS
 
-Styles of the web console, split by purpose. `style.css` (one level up) holds what is left over from the original single file.
+Styles of the web console, split by purpose.
 
 ## Files, in the order `index.html` loads them
 
 | File | What it styles |
 | --- | --- |
-| `tokens.css` | Design tokens (colors, type, radius, shadows) and the three themes: `U-Theme` (`data-theme="u"`), `FT-Theme` (`ft`), `B-Theme` (`b`) |
+| `tokens.css` | Design tokens (colors, type, radius, shadows) and the four themes: `U-Theme` (`data-theme="u"`), `FT-Theme` (`ft`), `B-Theme` (`b`), `M-Theme` (`m`) |
 | `base.css` | Reset, body, container, the `:focus-visible` ring |
 | `layout.css` | Sidebar, navigation, header, content area, empty states |
 | `buttons.css` | `.btn` and its variants and sizes |
@@ -15,12 +15,15 @@ Styles of the web console, split by purpose. `style.css` (one level up) holds wh
 | `status.css` | Status badges (pending, running, completed, failed, stopped) |
 | `terminal.css` | Chat terminal output and the command input |
 | `modal.css` | Dialogs |
-| `settings.css` | Settings pages and forms, the appearance picker |
+| `settings.css` | Settings pages and forms |
+| `integrations.css` | The Integrations page |
+| `appearance.css` | The theme picker |
 | `toast.css` | Toasts, bottom right |
 | `scrollbar.css` | Scrollbars |
 | `cost.css` | The Cost page |
 | `pages.css` | Shared page parts: headings, tables, filters |
 | `triage.css` | The Triage page |
+| `home.css` | The Home page and the assistant card in the sidebar |
 
 `login.css` and `setup.css` belong to the sign-in page and the setup wizard, which load their own styles.
 

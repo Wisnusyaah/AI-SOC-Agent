@@ -1,0 +1,93 @@
+/* Home page and the assistant card. Colours come from the theme tokens only. */
+
+.home-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+}
+
+.home-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 12px;
+}
+
+@media (max-width: 1000px) {
+    .home-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.home-card {
+    padding: 16px 18px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.home-card h3 { margin: 0 0 12px; font-size: 14px; color: var(--color-text-strong); }
+.home-stat h3 { margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--color-text); }
+.home-value { margin: 0 0 4px; font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--color-text-strong); font-variant-numeric: tabular-nums; }
+.home-note { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+
+/* One series, so one hue and no legend: the title names it. */
+.home-bars { display: flex; align-items: stretch; gap: 12px; height: 180px; margin: 0; padding: 0; list-style: none; }
+.home-bars li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.home-track { flex: 1; display: flex; align-items: flex-end; width: 100%; justify-content: center; border-bottom: 1px solid var(--color-border); }
+.home-bar { width: 24px; border-radius: 4px 4px 0 0; background: var(--color-focus); }
+.home-bar-value { font-size: 12px; font-weight: 600; color: var(--color-text); }
+
+.home-legend { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.home-legend li { display: flex; align-items: center; color: var(--color-text); }
+.home-legend strong { margin-left: auto; color: var(--color-text-strong); font-variant-numeric: tabular-nums; }
+
+.home-list { display: flex; flex-direction: column; gap: 6px; }
+
+.home-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.home-row:hover { background: var(--color-hover); }
+.home-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-row-text strong { font-size: 13px; color: var(--color-text-strong); overflow-wrap: anywhere; }
+
+.home-health {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+    font-size: 13px;
+}
+
+.home-health strong { flex: 0 0 96px; color: var(--color-text-strong); }
+.home-health .home-note { overflow-wrap: anywhere; }
+.home-health.is-ok { border-left-color: var(--color-success); }
+.home-health.is-bad { border-left-color: var(--color-danger); }
+.home-health.is-off { border-left-color: var(--color-warning); }
+
+.assistant-card {
+    margin-top: auto;
+    padding: 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-elevated);
+    font-size: 12px;
+    color: var(--color-text);
+}
+
+.assistant-card[hidden] { display: none; }
+.assistant-card strong { display: block; color: var(--color-text-strong); }
+.assistant-card span { color: var(--color-text-muted); }
+.assistant-card p { margin: 8px 0 0; line-height: 1.4; }

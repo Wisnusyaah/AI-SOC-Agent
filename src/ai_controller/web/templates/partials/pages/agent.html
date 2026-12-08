@@ -1,0 +1,34 @@
+                    <div id="agent-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Agent</h2>
+                                <p id="agent-caption" class="page-caption">Persona dan daftar cek yang dipakai agent. Perubahan berlaku di triase berikutnya. Aturan tetap (hanya baca, arti verdict, format) tidak bisa diubah di sini.</p>
+                            </div>
+                        </div>
+                        <div class="page-body" id="agent-body">
+                            <p id="agent-status" class="page-status" role="status" hidden></p>
+                            <div class="agent-tabs" role="group" aria-label="Bagian agent">
+                                <button type="button" id="agent-tab-skills" class="btn btn-sm btn-primary">Skills</button>
+                                <button type="button" id="agent-tab-soul" class="btn btn-sm btn-secondary">Soul</button>
+                            </div>
+                            <div id="agent-pane-skills" class="agent-split">
+                                <div id="agent-skill-list" class="agent-list"></div>
+                                <div class="agent-main">
+                                    <div id="agent-skill-form" class="agent-form"></div>
+                                </div>
+                            </div>
+                            <div id="agent-pane-soul" class="agent-main" hidden>
+                                <label class="agent-field">
+                                    <span class="agent-label">soul.md</span>
+                                    <textarea id="agent-soul-text" class="agent-input" rows="16" maxlength="8000"></textarea>
+                                    <span class="agent-hint">Gaya bahasa dan cara menjelaskan. Maksimal 8.000 karakter.</span>
+                                </label>
+                                <div class="agent-actions">
+                                    <button type="button" id="agent-soul-save" class="btn btn-primary btn-sm">Simpan</button>
+                                    <button type="button" id="agent-soul-history" class="btn btn-secondary btn-sm">Riwayat</button>
+                                </div>
+                            </div>
+                            <div id="agent-history" class="agent-panel agent-main" hidden></div>
+                            <div id="agent-prompt" class="agent-panel agent-main" hidden></div>
+                        </div>
+                    </div>

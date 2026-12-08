@@ -10,7 +10,7 @@ An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict
 2. The worker triages each new alert with an AI model and stores a **finding**: verdict, assessment, the skill's checks with quoted evidence, a confidence percentage computed from them, and recommendations. The agent writes in Bahasa Indonesia. Its persona is in `agent/soul.md` and its checklists in `agent/skills/`.
 3. You read the alerts and the findings on the **Detection** page. The **Triage** page runs the pipeline.
 
-The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [documentation/triage.md](documentation/triage.md).
+The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [docs/guides/triage.md](docs/guides/triage.md).
 
 | MCP tool | What it does |
 | --- | --- |
@@ -35,7 +35,7 @@ python app.py                          # web UI on https://localhost:8081, MCP o
 
 `config.json`, `.env` and `certs/` are git-ignored and are created on each machine: your Falcon credentials and the self-signed TLS certificate never come from the repository, so every machine enters its own. The browser warns about the self-signed certificate on first visit; that is expected.
 
-With an empty `web.password`, the app opens the setup wizard at `/setup`: console password, **CrowdStrike Falcon**, then AI and MCP. Docker is described in [documentation/setup.md](documentation/setup.md).
+With an empty `web.password`, the app opens the setup wizard at `/setup`: console password, **CrowdStrike Falcon**, then AI and MCP. Docker is described in [docs/guides/setup.md](docs/guides/setup.md).
 
 ### Falcon configuration
 
@@ -64,6 +64,7 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 
 | Page | What it is for |
 | --- | --- |
+| Home | The opening page: waiting and triaged counts, alerts per day, verdicts, what still needs a decision |
 | Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
 | Triage | Start and stop the poller and the worker, see the pipeline and the queue |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |
@@ -81,7 +82,7 @@ python -m src.triage.worker          # poll Falcon, triage every new alert, stor
 python -m src.triage.worker --once   # one poll, work the queue dry, exit
 ```
 
-Several workers can share one PostgreSQL. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, the queue and the stored detections are described in [documentation/detection-store.md](documentation/detection-store.md).
+Several workers can share one PostgreSQL. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, the queue and the stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
 
 Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
 

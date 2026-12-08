@@ -1,0 +1,34 @@
+                    <div id="home-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Home</h2>
+                                <p class="page-caption">Triage at a glance. Read-only: nothing here changes an endpoint.</p>
+                            </div>
+                            <div class="page-actions">
+                                <span id="home-updated" class="page-caption"></span>
+                                <button type="button" id="home-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="page-body">
+                            <p id="home-status" class="page-status is-error" role="status" hidden></p>
+                            <div id="home-stats" class="home-stats"></div>
+                            <div class="home-columns">
+                                <section class="home-card" aria-labelledby="home-chart-title">
+                                    <h3 id="home-chart-title">Alerts raised, last 7 days (UTC)</h3>
+                                    <div id="home-chart"></div>
+                                </section>
+                                <section class="home-card" aria-labelledby="home-verdicts-title">
+                                    <h3 id="home-verdicts-title">Findings by verdict</h3>
+                                    <div id="home-verdicts"></div>
+                                </section>
+                                <section class="home-card" aria-labelledby="home-decide-title">
+                                    <h3 id="home-decide-title">Needs your decision</h3>
+                                    <div id="home-decide" class="home-list"></div>
+                                </section>
+                                <section class="home-card" aria-labelledby="home-health-title">
+                                    <h3 id="home-health-title">Pipeline</h3>
+                                    <div id="home-health" class="home-list"></div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>

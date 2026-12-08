@@ -49,7 +49,8 @@
     color: var(--color-text);
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 10px;
     cursor: pointer;
     font-size: 13px;
     font-family: inherit;
@@ -66,8 +67,48 @@
     color: var(--color-text-strong);
 }
 
-.nav-label {
-    margin-left: 4px;
+.nav-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+}
+
+.sidebar .nav-item {
+    min-height: 40px;
+    color: var(--color-text-muted);
+}
+
+.sidebar .nav-item.active {
+    color: var(--color-text-strong);
+    font-weight: 600;
+}
+
+.sidebar .nav-item.active .nav-icon {
+    color: var(--color-link);
+}
+
+.nav-item .health-dot {
+    margin-left: auto;
+}
+
+.settings-tabs {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-right: 0;
+}
+
+.settings-tabs .nav-item {
+    width: auto;
+    margin-bottom: 0;
+    padding: 6px 12px;
+    color: var(--color-text-muted);
+}
+
+.settings-tabs .nav-item.active {
+    color: var(--color-text-strong);
 }
 
 .main-panel {
@@ -193,7 +234,7 @@ header h1 {
 }
 
 .session-header {
-    background: var(--color-surface);
+    background: var(--header-bg, var(--color-surface));
     border-bottom: 1px solid var(--color-border);
     padding: 12px 20px;
     display: flex;
@@ -229,3 +270,6 @@ header h1 {
     padding: 20px;
     color: var(--color-danger-text);
 }
+
+/* The glow at the top of a page, for the themes that have one. */
+.main-panel { background-image: var(--page-glow, none); }

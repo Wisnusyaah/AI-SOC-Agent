@@ -172,7 +172,7 @@ async def test_a_worker_that_loses_its_lease_discards_its_result(make_store):  #
     slow_queue = JobQueue(store.engine, lease=timedelta(seconds=-1), retry_base=timedelta(seconds=0))
     fast_queue = JobQueue(store.engine, lease=timedelta(minutes=10), retry_base=timedelta(seconds=0))
     seed(store, slow_queue, 1)
-    slow = Worker(slow_queue, FakeRunner(delay=0.3), concurrency=1, idle_interval=0.02, heartbeat_interval=0.05, name="slow")
+    slow = Worker(slow_queue, FakeRunner(delay=1.5), concurrency=1, idle_interval=0.02, heartbeat_interval=0.05, name="slow")
     fast = Worker(fast_queue, FakeRunner(), concurrency=1, idle_interval=0.02, name="fast")
 
     first = asyncio.ensure_future(slow.run(asyncio.Event(), drain=True))

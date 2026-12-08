@@ -285,3 +285,5 @@
 .command-input::placeholder {
     color: var(--color-text-muted);
 }
+
+.command-input { border-radius: var(--radius-lg); }

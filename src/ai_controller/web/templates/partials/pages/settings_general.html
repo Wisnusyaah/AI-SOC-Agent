@@ -1,0 +1,57 @@
+                    <div id="settings-general-content" class="settings-content" data-settings-page-content="general" style="display: none;">
+                        <div class="session-header">
+                            <div class="page-heading">
+                                <h2>General</h2>
+                                <p class="page-caption">What the terminal shows, and the caps on each prompt.</p>
+                            </div>
+                            <div class="session-actions">
+                                <button type="button" id="general-reset-btn" class="btn btn-secondary btn-sm">Reset to defaults</button>
+                                <button type="button" id="general-save-btn" class="btn btn-primary btn-sm">Save limits</button>
+                            </div>
+                        </div>
+                        <div class="settings-body settings-grid">
+                            <section class="settings-card">
+                                <h3>Display</h3>
+                                <div class="settings-field">
+                                    <label class="settings-toggle">
+                                        <input type="checkbox" id="debug-toggle">
+                                        <span class="toggle-label">Enable debug mode (show full JSON results)</span>
+                                    </label>
+                                    <p class="settings-help">Off shows only the agent's reply. On renders the full JSON result in the terminal.</p>
+                                </div>
+                                <div class="settings-field">
+                                    <label class="settings-toggle">
+                                        <input type="checkbox" id="thinking-toggle">
+                                        <span class="toggle-label">Show thinking (decisions and MCP tools)</span>
+                                    </label>
+                                    <p class="settings-help">Live model round, reasoning, and each MCP tool, kept above the reply and separate from the JSON dump.</p>
+                                </div>
+                            </section>
+                            <section class="settings-card">
+                                <h3>Investigation limits</h3>
+                                <p class="settings-help">Saved in <code>config.json</code>. The next session or triage run uses these caps.</p>
+                                <div class="settings-fields-grid">
+                                    <div class="settings-field">
+                                        <label for="general-max-rounds">Model rounds per prompt</label>
+                                        <input type="number" id="general-max-rounds" min="1" max="200" value="12">
+                                        <p class="settings-help">Default 12. How many times the model may answer and call tools before it must stop.</p>
+                                    </div>
+                                    <div class="settings-field">
+                                        <label for="general-tool-result-chars">Tool result characters</label>
+                                        <input type="number" id="general-tool-result-chars" min="500" max="200000" value="8000">
+                                        <p class="settings-help">Default 8000. Longer tool output is cut off before the next model round.</p>
+                                    </div>
+                                    <div class="settings-field">
+                                        <label for="general-trace-chars">Thinking trace characters</label>
+                                        <input type="number" id="general-trace-chars" min="200" max="100000" value="6000">
+                                        <p class="settings-help">Default 6000. How much of each thought or tool result stays in the live view.</p>
+                                    </div>
+                                    <div class="settings-field">
+                                        <label for="general-request-timeout">Model request timeout (seconds)</label>
+                                        <input type="number" id="general-request-timeout" min="15" max="3600" value="180">
+                                        <p class="settings-help">Default 180. One model reply. A timeout is retried once, then the run stops.</p>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>

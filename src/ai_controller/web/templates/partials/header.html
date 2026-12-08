@@ -1,0 +1,24 @@
+        <header>
+            <h1>SamiGPT – SOC AI Agents Orchestrator</h1>
+            <div class="header-actions">
+                <button id="new-session-btn" class="btn btn-primary" hidden>+ New Session</button>
+                <button id="settings-btn" class="btn btn-secondary">Settings</button>
+                <button id="mcp-btn" class="btn btn-secondary mcp-header-btn">
+                    MCP
+                    <span id="mcp-health-dot" class="health-dot health-unknown" title="MCP health unknown"></span>
+                </button>
+                <button id="logout-btn" class="btn btn-secondary">Sign out</button>
+            </div>
+        </header>
+
+        <div id="mcp-readiness-banner" class="readiness-banner" role="alert" aria-live="assertive" hidden>
+            <div class="readiness-banner-copy">
+                <strong id="mcp-readiness-title">AI tools are not connected</strong>
+                <span id="mcp-readiness-message">
+                    Connect the AI provider to MCP before starting an investigation.
+                </span>
+            </div>
+            <button type="button" id="mcp-readiness-action" class="btn btn-primary btn-sm">
+                Open connection setup
+            </button>
+        </div>

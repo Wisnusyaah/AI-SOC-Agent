@@ -10,7 +10,7 @@
             var mode = 'u';
             try {
                 var stored = JSON.parse(localStorage.getItem(key) || '{}');
-                if (stored && ['u', 'ft', 'b', 'system'].indexOf(stored.mode) !== -1) {
+                if (stored && ['u', 'ft', 'b', 'm', 'system'].indexOf(stored.mode) !== -1) {
                     mode = stored.mode;
                 }
             } catch (e) {}
@@ -21,9 +21,9 @@
             document.documentElement.setAttribute('data-appearance-mode', mode);
         })();
     </script>
-    <link rel="stylesheet" href="/static/css/tokens.css?v=1">
+    <link rel="stylesheet" href="/static/css/tokens.css?v=3">
     <link rel="stylesheet" href="/static/css/base.css?v=3">
-    <link rel="stylesheet" href="/static/css/login.css?v=1">
+    <link rel="stylesheet" href="/static/css/login.css?v=2">
 </head>
 <body class="login-page">
     <div class="card">
@@ -38,7 +38,7 @@
             <div class="error" id="error"></div>
         </form>
     </div>
-    <script src="/static/theme.js?v=1"></script>
+    <script src="/static/js/core/theme.js?v=3"></script>
     <script>
         document.getElementById('login-form').addEventListener('submit', async (event) => {
             event.preventDefault();

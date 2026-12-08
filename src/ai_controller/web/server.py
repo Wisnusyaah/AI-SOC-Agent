@@ -24,19 +24,20 @@ from ..agent_executor import AgentExecutor
 from ..session_manager import SessionManager, Session, SessionType, SessionStatus
 from ...core.logging import get_logger
 from .auth import AuthMiddleware, SecurityHeadersMiddleware, init_auth, websocket_user
-from .routes_auth import router as auth_router
-from .routes_llm import router as llm_router
-from .routes_mcp import router as mcp_router
-from .routes_integrations import router as integrations_router
-from .routes_detection_store import router as detection_store_router
-from .routes_triage import router as triage_router
-from .routes_detections import router as detections_router
-from .routes_agent import router as agent_router
-from .routes_usage import router as usage_router
-from .routes_reports import router as reports_router
-from .routes_audit import router as audit_router
-from .routes_operators import router as operators_router
-from .routes_setup import router as setup_router
+from .page_loader import render_template
+from .routes.auth import router as auth_router
+from .routes.llm import router as llm_router
+from .routes.mcp import router as mcp_router
+from .routes.integrations import router as integrations_router
+from .routes.detection_store import router as detection_store_router
+from .routes.triage import router as triage_router
+from .routes.detections import router as detections_router
+from .routes.agent import router as agent_router
+from .routes.usage import router as usage_router
+from .routes.reports import router as reports_router
+from .routes.audit import router as audit_router
+from .routes.operators import router as operators_router
+from .routes.setup import router as setup_router
 
 logger = get_logger("sami.ai_controller.web.server")
 
@@ -265,7 +266,6 @@ def uvicorn_reload_kwargs(root: Path) -> dict:
             "*.css",
             "*.html",
             "*.map",
-            str(root / "src" / "ai_controller" / "logs"),
             str(web_dir / "static"),
             str(web_dir / "templates"),
         ],
@@ -474,9 +474,8 @@ async def login_page(request: Request):
 @app.get("/", response_class=HTMLResponse)
 async def root():
     """Serve the main controller interface."""
-    html_path = TEMPLATES_DIR / "index.html"
-    if html_path.exists():
-        return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+    if (TEMPLATES_DIR / "index.html").exists():
+        return HTMLResponse(content=render_template("index.html"))
     return HTMLResponse(content="<h1>AI Controller</h1><p>index.html not found</p>")
 
 

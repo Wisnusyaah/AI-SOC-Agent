@@ -10,7 +10,7 @@
                 var mode = 'u';
                 try {
                     var stored = JSON.parse(localStorage.getItem(key) || '{}');
-                    if (stored && ['u', 'ft', 'b', 'system'].indexOf(stored.mode) !== -1) {
+                    if (stored && ['u', 'ft', 'b', 'm', 'system'].indexOf(stored.mode) !== -1) {
                         mode = stored.mode;
                     }
                 } catch (e) {}
@@ -22,122 +22,33 @@
             })();
         </script>
         <!-- CSS Files - Organized by purpose for easier maintenance -->
-        <link rel="stylesheet" href="/static/css/tokens.css?v=1">
+        <link rel="stylesheet" href="/static/css/tokens.css?v=3">
         <link rel="stylesheet" href="/static/css/base.css?v=3">
-        <link rel="stylesheet" href="/static/css/layout.css?v=11">
+        <link rel="stylesheet" href="/static/css/layout.css?v=13">
         <link rel="stylesheet" href="/static/css/buttons.css?v=4">
         <link rel="stylesheet" href="/static/css/tabs.css?v=4">
     <link rel="stylesheet" href="/static/css/session_tabs.css?v=8">
         <link rel="stylesheet" href="/static/css/status.css?v=3">
-        <link rel="stylesheet" href="/static/css/terminal.css?v=7">
+        <link rel="stylesheet" href="/static/css/terminal.css?v=8">
         <link rel="stylesheet" href="/static/css/modal.css?v=5">
-        <link rel="stylesheet" href="/static/css/settings.css?v=19">
+        <link rel="stylesheet" href="/static/css/settings.css?v=20">
+        <link rel="stylesheet" href="/static/css/integrations.css?v=1">
+        <link rel="stylesheet" href="/static/css/appearance.css?v=1">
         <link rel="stylesheet" href="/static/css/toast.css?v=2">
         <link rel="stylesheet" href="/static/css/scrollbar.css?v=3">
-        <link rel="stylesheet" href="/static/css/cost.css?v=3">
-        <link rel="stylesheet" href="/static/css/pages.css?v=4">
-        <link rel="stylesheet" href="/static/css/triage.css?v=6">
-        <link rel="stylesheet" href="/static/css/detections.css?v=2">
-        <link rel="stylesheet" href="/static/css/agent.css?v=1">
+        <link rel="stylesheet" href="/static/css/cost.css?v=4">
+        <link rel="stylesheet" href="/static/css/pages.css?v=5">
+        <link rel="stylesheet" href="/static/css/triage.css?v=7">
+        <link rel="stylesheet" href="/static/css/detections.css?v=5">
+        <link rel="stylesheet" href="/static/css/home.css?v=1">
+        <link rel="stylesheet" href="/static/css/agent.css?v=2">
     </head>
 <body>
     <div class="container">
-        <header>
-            <h1>SamiGPT – SOC AI Agents Orchestrator</h1>
-            <div class="header-actions">
-                <button id="new-session-btn" class="btn btn-primary" hidden>+ New Session</button>
-                <button id="settings-btn" class="btn btn-secondary">Settings</button>
-                <button id="mcp-btn" class="btn btn-secondary mcp-header-btn">
-                    MCP
-                    <span id="mcp-health-dot" class="health-dot health-unknown" title="MCP health unknown"></span>
-                </button>
-                <button id="logout-btn" class="btn btn-secondary">Sign out</button>
-            </div>
-        </header>
-
-        <div id="mcp-readiness-banner" class="readiness-banner" role="alert" aria-live="assertive" hidden>
-            <div class="readiness-banner-copy">
-                <strong id="mcp-readiness-title">AI tools are not connected</strong>
-                <span id="mcp-readiness-message">
-                    Connect the AI provider to MCP before starting an investigation.
-                </span>
-            </div>
-            <button type="button" id="mcp-readiness-action" class="btn btn-primary btn-sm">
-                Open connection setup
-            </button>
-        </div>
+        <!-- include: partials/header.html -->
 
         <div class="main-layout">
-            <aside class="sidebar">
-                <div class="sidebar-group">
-                    <div class="sidebar-header">
-                        <span class="sidebar-title">Work</span>
-                    </div>
-                    <button type="button" id="nav-sessions" class="nav-item" data-nav="sessions">
-                        <span class="nav-label">Sessions</span>
-                    </button>
-                    <button type="button" id="nav-detection" class="nav-item" data-nav="detection">
-                        <span class="nav-label">Detection</span>
-                    </button>
-                    <button type="button" id="nav-triage" class="nav-item active" data-nav="triage">
-                        <span class="nav-label">Triage</span>
-                    </button>
-                </div>
-                <div class="sidebar-group">
-                    <div class="sidebar-header">
-                        <span class="sidebar-title">AI</span>
-                    </div>
-                    <button type="button" id="nav-llm" class="nav-item" data-nav="settings" data-settings-page="llm">
-                        <span class="nav-label">AI Provider</span>
-                    </button>
-                    <button type="button" id="nav-agent" class="nav-item" data-nav="agent">
-                        <span class="nav-label">Agent</span>
-                    </button>
-                    <button type="button" id="nav-mcp" class="nav-item" data-nav="mcp">
-                        <span class="nav-label">MCP Server</span>
-                        <span id="nav-mcp-dot" class="health-dot health-unknown"></span>
-                    </button>
-                </div>
-                <div class="sidebar-group">
-                    <div class="sidebar-header">
-                        <span class="sidebar-title">Connections</span>
-                    </div>
-                    <button type="button" id="nav-integrations" class="nav-item" data-nav="settings" data-settings-page="integrations">
-                        <span class="nav-label">Integrations</span>
-                    </button>
-                </div>
-                <div class="sidebar-group">
-                    <div class="sidebar-header">
-                        <span class="sidebar-title">Insight</span>
-                    </div>
-                    <button type="button" id="nav-cost" class="nav-item" data-nav="cost">
-                        <span class="nav-label">Cost</span>
-                    </button>
-                    <button type="button" id="nav-audit" class="nav-item" data-nav="audit">
-                        <span class="nav-label">Audit</span>
-                    </button>
-                    <button type="button" id="nav-reports" class="nav-item" data-nav="reports">
-                        <span class="nav-label">Reports</span>
-                    </button>
-                </div>
-                <div class="sidebar-group">
-                    <div class="sidebar-header">
-                        <span class="sidebar-title">Preferences</span>
-                    </div>
-                    <button type="button" id="nav-general" class="nav-item" data-nav="settings" data-settings-page="general">
-                        <span class="nav-label">General</span>
-                    </button>
-                    <button type="button" id="nav-appearance" class="nav-item" data-nav="settings" data-settings-page="appearance">
-                        <span class="nav-label">Appearance</span>
-                    </button>
-                    <button type="button" id="nav-operators" class="nav-item" data-nav="operators">
-                        <span class="nav-label">Operators</span>
-                    </button>
-                    <a class="nav-item" id="nav-setup" href="/setup">
-                        <span class="nav-label">Setup</span>
-                    </a>
-                </div>
-            </aside>
+            <!-- include: partials/sidebar.html -->
 
             <div class="main-panel">
                 <div class="tabs-container" id="tabs-container" style="display: none;">
@@ -159,709 +70,62 @@
                                 <button class="tab" type="button" data-cost-page="rates">Rates</button>
                             </div>
                         </div>
+                        <!-- include: partials/settings_tabs.html -->
                     </div>
                 </div>
 
                 <div class="content-area">
-                    <div id="reports-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Reports</h2>
-                                <p class="page-caption">Finished investigation write-ups.</p>
-                            </div>
-                            <input id="reports-search" class="page-filter" type="search" placeholder="Search write-ups" aria-label="Search write-ups" hidden>
-                        </div>
-                        <div class="page-body" id="reports-body">
-                            <p id="reports-status" class="page-status" role="status" hidden></p>
-                            <div id="reports-empty" class="empty-state page-empty" hidden>
-                                <div class="empty-state-body">
-                                    <h2>No finished write-ups yet</h2>
-                                    <p>When a session finishes an investigation, the reply is collected here.</p>
-                                    <button type="button" id="reports-open-sessions" class="btn btn-primary">Open sessions</button>
-                                </div>
-                            </div>
-                            <div id="reports-layout" class="library-layout page-split" hidden>
-                                <nav id="reports-list" class="library-list" aria-label="Write-ups"></nav>
-                                <div class="report-read">
-                                    <div class="report-read-head">
-                                        <div class="page-heading">
-                                            <h3 id="reports-read-title">Report</h3>
-                                            <p id="reports-read-command" class="page-caption"></p>
-                                            <p class="page-caption"><time id="reports-read-time"></time> · <span id="reports-read-status"></span></p>
-                                        </div>
-                                        <button type="button" id="reports-open-session" class="btn btn-secondary btn-sm">Open session</button>
-                                    </div>
-                                    <article id="reports-doc" class="library-doc markdown-content"></article>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="detection-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Detection</h2>
-                                <p id="detection-caption" class="page-caption">Every alert Falcon reported, and what Falcon, the pipeline and the agent say about it. Read-only: nothing here changes an endpoint.</p>
-                            </div>
-                            <div class="page-actions">
-                                <span id="detection-updated" class="page-caption"></span>
-                                <button type="button" id="detection-refresh" class="btn btn-secondary btn-sm">Refresh</button>
-                            </div>
-                        </div>
-                        <div class="page-body" id="detection-body">
-                            <p id="detection-status" class="page-status" role="status" hidden></p>
-                            <div id="detection-bar" class="det-bar" role="img" aria-label="Findings by verdict" hidden></div>
-                            <p id="detection-agreement" class="det-agreement" role="status" hidden></p>
-                            <div class="page-toolbar">
-                                <div id="detection-segments" class="page-segments" role="group" aria-label="Detections by verdict"></div>
-                                <input id="detection-filter" class="page-filter" type="search" placeholder="Search alerts" aria-label="Search alerts">
-                            </div>
-                            <div class="det-split">
-                                <div id="detection-table" class="det-results"></div>
-                                <aside id="detection-detail" class="det-detail" aria-live="polite"></aside>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="triage-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Triage</h2>
-                                <p id="triage-caption" class="page-caption">Runs the poller and the worker and shows the queue. The alerts and what the agent concluded about them are on the Detection page.</p>
-                            </div>
-                            <div class="page-actions">
-                                <span id="triage-updated" class="page-caption"></span>
-                                <button type="button" id="triage-refresh" class="btn btn-secondary btn-sm">Refresh</button>
-                            </div>
-                        </div>
-                        <div class="page-body" id="triage-body">
-                            <p id="triage-status" class="page-status" role="status" hidden></p>
-                            <div class="triage-controls" id="triage-controls">
-                                <section class="triage-control" aria-labelledby="triage-poller-title">
-                                    <header class="triage-control-head">
-                                        <span id="triage-poller-led" class="triage-led-dot" aria-hidden="true"></span>
-                                        <h3 id="triage-poller-title">Poller</h3>
-                                        <span id="triage-poller-state" class="triage-control-state">Stopped</span>
-                                    </header>
-                                    <p class="triage-control-help">Pulls open endpoint alerts from Falcon and queues them. It never uses the AI, so it costs nothing.</p>
-                                    <div class="triage-control-fields">
-                                        <label>Every
-                                            <select id="triage-interval">
-                                                <option value="30">30 seconds</option>
-                                                <option value="60">1 minute</option>
-                                                <option value="120" selected>2 minutes</option>
-                                                <option value="300">5 minutes</option>
-                                                <option value="900">15 minutes</option>
-                                            </select>
-                                        </label>
-                                        <label>Alerts
-                                            <select id="triage-scope" title="Open: status new in Falcon. Open and closed also takes alerts an analyst is working on or already closed, which is useful to try the triage on past alerts.">
-                                                <option value="open" selected>Open only</option>
-                                                <option value="all">Open and closed</option>
-                                            </select>
-                                        </label>
-                                        <label>Max per poll
-                                            <select id="triage-max" title="The most alerts one poll takes from Falcon, newest first. Each alert that is queued becomes one AI run, so keep this small while trying it out.">
-                                                <option value="5">5</option>
-                                                <option value="10">10</option>
-                                                <option value="25">25</option>
-                                                <option value="50">50</option>
-                                                <option value="100">100</option>
-                                                <option value="200" selected>200</option>
-                                            </select>
-                                        </label>
-                                        <label>Look back
-                                            <select id="triage-hours">
-                                                <option value="1">1 hour</option>
-                                                <option value="6">6 hours</option>
-                                                <option value="24" selected>24 hours</option>
-                                                <option value="48">2 days</option>
-                                                <option value="72">3 days</option>
-                                                <option value="168">7 days</option>
-                                                <option value="720">30 days</option>
-                                                <option value="2160">90 days</option>
-                                            </select>
-                                        </label>
-                                    </div>
-                                    <p id="triage-poller-info" class="triage-control-info"></p>
-                                    <button type="button" id="triage-poller-toggle" class="btn btn-primary btn-sm">Start poller</button>
-                                </section>
-                                <section class="triage-control" aria-labelledby="triage-worker-title">
-                                    <header class="triage-control-head">
-                                        <span id="triage-worker-led" class="triage-led-dot" aria-hidden="true"></span>
-                                        <h3 id="triage-worker-title">Worker</h3>
-                                        <span id="triage-worker-state" class="triage-control-state">Stopped</span>
-                                    </header>
-                                    <p class="triage-control-help">Triages the queued alerts with the AI, read-only. Each alert is one AI run and uses tokens.</p>
-                                    <div class="triage-control-fields">
-                                        <label>At the same time
-                                            <select id="triage-concurrency">
-                                                <option value="1">1 alert</option>
-                                                <option value="2" selected>2 alerts</option>
-                                                <option value="3">3 alerts</option>
-                                                <option value="4">4 alerts</option>
-                                            </select>
-                                        </label>
-                                    </div>
-                                    <p id="triage-worker-info" class="triage-control-info"></p>
-                                    <button type="button" id="triage-worker-toggle" class="btn btn-primary btn-sm">Start worker</button>
-                                </section>
-                            </div>
-                            <p id="triage-held-note" class="triage-held-note" role="status" hidden></p>
-                            <div id="triage-pipeline" class="triage-pipeline" aria-label="Triage pipeline"></div>
-                            <div class="page-toolbar">
-                                <h3 class="triage-queue-title">Queue and failures</h3>
-                                <input id="triage-filter" class="page-filter" type="search" placeholder="Filter this list" aria-label="Filter this list">
-                            </div>
-                            <div id="triage-table" class="triage-list"></div>
-                        </div>
-                    </div>
-                    <div id="agent-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Agent</h2>
-                                <p id="agent-caption" class="page-caption">Persona dan daftar cek yang dipakai agent. Perubahan berlaku di triase berikutnya. Aturan tetap (hanya baca, arti verdict, format) tidak bisa diubah di sini.</p>
-                            </div>
-                        </div>
-                        <div class="page-body" id="agent-body">
-                            <p id="agent-status" class="page-status" role="status" hidden></p>
-                            <div class="agent-tabs" role="group" aria-label="Bagian agent">
-                                <button type="button" id="agent-tab-skills" class="btn btn-sm btn-primary">Skills</button>
-                                <button type="button" id="agent-tab-soul" class="btn btn-sm btn-secondary">Soul</button>
-                            </div>
-                            <div id="agent-pane-skills" class="agent-split">
-                                <div id="agent-skill-list" class="agent-list"></div>
-                                <div class="agent-main">
-                                    <div id="agent-skill-form" class="agent-form"></div>
-                                </div>
-                            </div>
-                            <div id="agent-pane-soul" class="agent-main" hidden>
-                                <label class="agent-field">
-                                    <span class="agent-label">soul.md</span>
-                                    <textarea id="agent-soul-text" class="agent-input" rows="16" maxlength="8000"></textarea>
-                                    <span class="agent-hint">Gaya bahasa dan cara menjelaskan. Maksimal 8.000 karakter.</span>
-                                </label>
-                                <div class="agent-actions">
-                                    <button type="button" id="agent-soul-save" class="btn btn-primary btn-sm">Simpan</button>
-                                    <button type="button" id="agent-soul-history" class="btn btn-secondary btn-sm">Riwayat</button>
-                                </div>
-                            </div>
-                            <div id="agent-history" class="agent-panel agent-main" hidden></div>
-                            <div id="agent-prompt" class="agent-panel agent-main" hidden></div>
-                        </div>
-                    </div>
-                    <div id="audit-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Audit</h2>
-                                <p id="audit-caption" class="page-caption">Sign-ins, chats, and decisions. Sign-in history starts with this console.</p>
-                            </div>
-                        </div>
-                        <div class="page-body" id="audit-body">
-                            <p id="audit-status" class="page-status" role="status" hidden></p>
-                            <div class="page-toolbar">
-                                <div id="audit-segments" class="page-segments" role="group" aria-label="Audit kinds"></div>
-                                <input id="audit-filter" class="page-filter" type="search" placeholder="Filter this list" aria-label="Filter this list">
-                            </div>
-                            <div id="audit-table"></div>
-                        </div>
-                    </div>
-                    <div id="operators-content" class="page-content" style="display: none;">
-                        <div class="session-header page-header">
-                            <div class="page-heading">
-                                <h2>Operators</h2>
-                                <p class="page-caption">Who can sign in.</p>
-                            </div>
-                        </div>
-                        <div class="page-body settings-grid" id="operators-body">
-                            <p id="operators-status" class="page-status settings-span" role="status" hidden></p>
-                            <section class="settings-card">
-                                <h3>Sign-in</h3>
-                                <p id="operator-identity" class="operator-identity">Signed in as —.</p>
-                                <form id="operator-form">
-                                    <div class="settings-field settings-field-wide">
-                                        <label for="operator-current">Current password</label>
-                                        <input id="operator-current" type="password" autocomplete="current-password">
-                                        <p id="operator-current-error" class="page-field-error" hidden></p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="operator-username">New username</label>
-                                        <input id="operator-username" type="text" autocomplete="username">
-                                        <p id="operator-username-error" class="page-field-error" hidden></p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="operator-new">New password</label>
-                                        <input id="operator-new" type="password" autocomplete="new-password">
-                                        <p id="operator-new-error" class="page-field-error" hidden></p>
-                                    </div>
-                                    <div class="settings-field settings-field-wide">
-                                        <label for="operator-confirm">Confirm password</label>
-                                        <input id="operator-confirm" type="password" autocomplete="new-password">
-                                        <p id="operator-confirm-error" class="page-field-error" hidden></p>
-                                    </div>
-                                    <div class="settings-actions settings-field-wide">
-                                        <button type="submit" id="operator-save" class="btn btn-primary" disabled>Save</button>
-                                    </div>
-                                </form>
-                            </section>
-                        </div>
-                    </div>
-                    <div id="no-session-message" class="empty-state" style="display: none;">
-                        <div class="empty-state-body">
-                            <h2>Start an investigation</h2>
-                            <p>Create a session and ask the agent about a Falcon detection or host. It uses MCP tools against your CrowdStrike Falcon detections and hosts.</p>
-                            <button type="button" id="empty-new-session-btn" class="btn btn-primary">New Session</button>
-                        </div>
-                    </div>
-                    <div id="session-content" class="session-content" style="display: none;">
-                        <div class="session-header">
-                            <h2 id="session-title">Session</h2>
-                            <div class="session-actions">
-                                <span id="session-status" class="status-badge">Pending</span>
-                                
-                                <button id="stop-session-btn" class="btn btn-danger btn-sm">Stop</button>
-                            </div>
-                        </div>
-                        <div class="terminal-container">
-                            <div class="terminal" id="terminal"></div>
-                            <div class="command-input-container">
-                                <input type="text" id="command-input" class="command-input" placeholder="Ask about an alert, hash, host, or case…">
-                                <button id="execute-btn" class="btn btn-primary btn-sm">Execute</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="settings-llm-content" class="settings-content" data-settings-page-content="llm" style="display: none;">
-                        <div class="session-header">
-                            <div class="page-heading">
-                                <h2>AI Provider</h2>
-                                <p class="page-caption">Backend for sessions and triage. OpenAI-compatible providers can call MCP tools when the server is running.</p>
-                            </div>
-                            <div class="session-actions">
-                                <button id="llm-test-btn" class="btn btn-secondary btn-sm">Test provider</button>
-                                <button id="llm-test-model-btn" class="btn btn-secondary btn-sm">Test model</button>
-                                <button id="llm-save-btn" class="btn btn-primary btn-sm">Save</button>
-                            </div>
-                        </div>
-                        <div class="settings-body settings-grid">
-                            <section class="settings-card" id="llm-connection-card">
-                                <h3>Connection</h3>
-                                <div class="settings-field">
-                                    <label for="llm-provider">Provider</label>
-                                    <select id="llm-provider"></select>
-                                </div>
-                                <div id="llm-provider-fields" class="settings-fields settings-fields-grid"></div>
-                            </section>
-                            <section class="settings-card" id="llm-instructions-card">
-                                <h3>Instructions</h3>
-                                <div class="settings-field">
-                                    <label for="llm-system-prompt">System prompt</label>
-                                    <textarea id="llm-system-prompt" rows="6" placeholder="Leave blank to use the default SOC assistant prompt"></textarea>
-                                    <p class="settings-help">Optional. Blank uses the default SOC assistant prompt.</p>
-                                </div>
-                            </section>
-                            <section class="settings-card settings-span" id="openwebui-mcp-card" hidden>
-                                <h3>Open WebUI MCP connection</h3>
-                                <p class="settings-help">Registers SamiGPT on the Open WebUI host. The URL must be reachable from that host.</p>
-                                <div class="settings-split">
-                                    <div>
-                                        <div class="settings-field">
-                                            <label for="openwebui-mcp-url">Public MCP URL</label>
-                                            <input type="text" id="openwebui-mcp-url" placeholder="https://10.10.10.33:8082/mcp">
-                                        </div>
-                                        <div class="settings-actions">
-                                            <button type="button" id="openwebui-mcp-connect-btn" class="btn btn-primary btn-sm">Connect and verify</button>
-                                            <button type="button" id="openwebui-mcp-test-btn" class="btn btn-secondary btn-sm">Test</button>
-                                            <button type="button" id="openwebui-mcp-disconnect-btn" class="btn btn-secondary btn-sm">Disconnect</button>
-                                            <span id="openwebui-mcp-status-badge" class="status-badge">Unknown</span>
-                                        </div>
-                                        <p id="openwebui-mcp-error" class="settings-status is-error" hidden></p>
-                                    </div>
-                                    <dl class="health-details">
-                                        <div><dt>Registered</dt><dd id="openwebui-mcp-registered">—</dd></div>
-                                        <div><dt>Verified tools</dt><dd id="openwebui-mcp-tools">—</dd></div>
-                                        <div><dt>Open WebUI</dt><dd id="openwebui-mcp-origin">—</dd></div>
-                                    </dl>
-                                </div>
-                                <div class="settings-subsection">
-                                    <h4>Activity</h4>
-                                    <div id="openwebui-mcp-log" class="elastic-log" role="log" aria-live="polite"></div>
-                                    <div class="settings-actions">
-                                        <button type="button" id="openwebui-mcp-clear-log-btn" class="btn btn-secondary btn-sm">Clear log</button>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <div id="settings-general-content" class="settings-content" data-settings-page-content="general" style="display: none;">
-                        <div class="session-header">
-                            <div class="page-heading">
-                                <h2>General</h2>
-                                <p class="page-caption">What the terminal shows, and the caps on each prompt.</p>
-                            </div>
-                            <div class="session-actions">
-                                <button type="button" id="general-reset-btn" class="btn btn-secondary btn-sm">Reset to defaults</button>
-                                <button type="button" id="general-save-btn" class="btn btn-primary btn-sm">Save limits</button>
-                            </div>
-                        </div>
-                        <div class="settings-body settings-grid">
-                            <section class="settings-card">
-                                <h3>Display</h3>
-                                <div class="settings-field">
-                                    <label class="settings-toggle">
-                                        <input type="checkbox" id="debug-toggle">
-                                        <span class="toggle-label">Enable debug mode (show full JSON results)</span>
-                                    </label>
-                                    <p class="settings-help">Off shows only the agent's reply. On renders the full JSON result in the terminal.</p>
-                                </div>
-                                <div class="settings-field">
-                                    <label class="settings-toggle">
-                                        <input type="checkbox" id="thinking-toggle">
-                                        <span class="toggle-label">Show thinking (decisions and MCP tools)</span>
-                                    </label>
-                                    <p class="settings-help">Live model round, reasoning, and each MCP tool, kept above the reply and separate from the JSON dump.</p>
-                                </div>
-                            </section>
-                            <section class="settings-card">
-                                <h3>Investigation limits</h3>
-                                <p class="settings-help">Saved in <code>config.json</code>. The next session or triage run uses these caps.</p>
-                                <div class="settings-fields-grid">
-                                    <div class="settings-field">
-                                        <label for="general-max-rounds">Model rounds per prompt</label>
-                                        <input type="number" id="general-max-rounds" min="1" max="200" value="12">
-                                        <p class="settings-help">Default 12. How many times the model may answer and call tools before it must stop.</p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="general-tool-result-chars">Tool result characters</label>
-                                        <input type="number" id="general-tool-result-chars" min="500" max="200000" value="8000">
-                                        <p class="settings-help">Default 8000. Longer tool output is cut off before the next model round.</p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="general-trace-chars">Thinking trace characters</label>
-                                        <input type="number" id="general-trace-chars" min="200" max="100000" value="6000">
-                                        <p class="settings-help">Default 6000. How much of each thought or tool result stays in the live view.</p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="general-request-timeout">Model request timeout (seconds)</label>
-                                        <input type="number" id="general-request-timeout" min="15" max="3600" value="180">
-                                        <p class="settings-help">Default 180. One model reply. A timeout is retried once, then the run stops.</p>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <div id="settings-appearance-content" class="settings-content" data-settings-page-content="appearance" style="display: none;">
-                        <div class="session-header">
-                            <div class="page-heading">
-                                <h2>Appearance</h2>
-                                <p class="page-caption">Applies immediately in this browser. Match system uses U-Theme in dark mode and B-Theme in light mode.</p>
-                            </div>
-                        </div>
-                        <div class="settings-body settings-grid">
-                            <section class="settings-card settings-span">
-                                <h3>Theme</h3>
-                                <div class="theme-picker" role="radiogroup" aria-label="Theme">
-                                    <label class="theme-option">
-                                        <input type="radio" name="appearance-theme" value="system" id="appearance-theme-system">
-                                        <span class="theme-option-body">
-                                            <span class="theme-preview-split" aria-hidden="true">
-                                                <span class="theme-preview-half" data-theme="u">
-                                                    <span class="theme-preview-chrome"></span>
-                                                    <span class="theme-preview-main"><span class="theme-preview-accent"></span></span>
-                                                </span>
-                                                <span class="theme-preview-half" data-theme="b">
-                                                    <span class="theme-preview-chrome"></span>
-                                                    <span class="theme-preview-main"><span class="theme-preview-accent"></span></span>
-                                                </span>
-                                            </span>
-                                            <span class="theme-option-copy">
-                                                <strong>Match system</strong>
-                                                <span>Follow the operating system light or dark preference.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                    <label class="theme-option">
-                                        <input type="radio" name="appearance-theme" value="ft" id="appearance-theme-ft">
-                                        <span class="theme-option-body">
-                                            <span class="theme-preview" data-theme="ft" aria-hidden="true">
-                                                <span class="theme-preview-chrome"></span>
-                                                <span class="theme-preview-main"><span class="theme-preview-accent"></span></span>
-                                            </span>
-                                            <span class="theme-option-copy">
-                                                <strong>FT-Theme</strong>
-                                                <span>A security-focused interface with a strong enterprise/network-security visual language.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                    <label class="theme-option">
-                                        <input type="radio" name="appearance-theme" value="u" id="appearance-theme-u">
-                                        <span class="theme-option-body">
-                                            <span class="theme-preview" data-theme="u" aria-hidden="true">
-                                                <span class="theme-preview-chrome"></span>
-                                                <span class="theme-preview-main"><span class="theme-preview-accent"></span></span>
-                                            </span>
-                                            <span class="theme-option-copy">
-                                                <strong>U-Theme</strong>
-                                                <span>A modern security-operations interface with a dark, analytical, professional appearance.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                    <label class="theme-option">
-                                        <input type="radio" name="appearance-theme" value="b" id="appearance-theme-b">
-                                        <span class="theme-option-body">
-                                            <span class="theme-preview" data-theme="b" aria-hidden="true">
-                                                <span class="theme-preview-chrome"></span>
-                                                <span class="theme-preview-main"><span class="theme-preview-accent"></span></span>
-                                            </span>
-                                            <span class="theme-option-copy">
-                                                <strong>B-Theme</strong>
-                                                <span>A clean blue enterprise-security interface with a professional and technical visual language.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <div id="settings-integrations-content" class="settings-content" data-settings-page-content="integrations" style="display: none;">
-                        <div class="session-header">
-                            <div>
-                                <h2>Integrations</h2>
-                                <p class="settings-header-copy">Check configuration and connectivity across the services SamiGPT depends on.</p>
-                            </div>
-                            <div class="session-actions">
-                                <span id="integrations-summary-value" class="integration-summary">— configured</span>
-                                <button type="button" id="integrations-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
-                            </div>
-                        </div>
-                        <div class="settings-body">
-                            <section class="integration-overview" aria-labelledby="integrations-overview-title">
-                                <div>
-                                    <h3 id="integrations-overview-title">Connection center</h3>
-                                    <p>Check configuration and run a connection test. Credentials stay on the server.</p>
-                                </div>
-                                <div class="integration-legend" aria-label="Status legend">
-                                    <span><i class="legend-dot is-configured"></i>Configured</span>
-                                    <span><i class="legend-dot is-unconfigured"></i>Needs setup</span>
-                                </div>
-                            </section>
-                            <p id="integrations-page-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                            <div id="integrations-grid" class="integrations-grid" aria-live="polite"></div>
-                            <section id="integration-configure" class="integration-configure" hidden>
-                                <div class="integration-configure-bar">
-                                    <h3 id="integration-configure-title">Configure</h3>
-                                    <button type="button" id="integration-configure-back" class="btn btn-secondary btn-sm">Back</button>
-                                </div>
-                                <div id="integration-configure-host">
-                                    <div id="integration-configure-edr" hidden>
-                                        <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with only <strong>Alerts: Read</strong> and <strong>Hosts: Read</strong>. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
-                                        <form id="edr-form" autocomplete="off" novalidate>
-                                            <div class="settings-field">
-                                                <label for="edr-cloud">Falcon cloud</label>
-                                                <select id="edr-cloud">
-                                                    <option value="us-1">US-1 (api.crowdstrike.com)</option>
-                                                    <option value="us-2">US-2 (api.us-2.crowdstrike.com)</option>
-                                                    <option value="eu-1">EU-1 (api.eu-1.crowdstrike.com)</option>
-                                                    <option value="gov-1">US-GOV-1</option>
-                                                    <option value="custom">Custom URL</option>
-                                                </select>
-                                            </div>
-                                            <div class="settings-field" id="edr-url-field" hidden>
-                                                <label for="edr-base-url">API URL</label>
-                                                <input id="edr-base-url" type="text" placeholder="https://api.example.crowdstrike.com" autocomplete="off">
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="edr-client-id">Client ID</label>
-                                                <input id="edr-client-id" type="text" autocomplete="off" spellcheck="false">
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="edr-client-secret">Client secret</label>
-                                                <input id="edr-client-secret" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">Leave the masked value as it is to keep the saved one.</p>
-                                            </div>
-                                            <label class="settings-check"><input id="edr-verify-ssl" type="checkbox" checked> Verify the TLS certificate</label>
-                                            <p id="edr-storage" class="settings-help"></p>
-                                            <p id="edr-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                                            <div class="settings-actions">
-                                                <button type="submit" id="edr-save" class="btn btn-primary btn-sm">Save and test</button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                    <div id="integration-configure-intel" hidden>
-                                        <p class="settings-help">Before the agent judges an alert, it looks up the SHA256 of the process, its parent and its grandparent here. <strong>Only the hash is sent</strong>: no host name, path, user or file. Keys are saved in <code>config.json</code> on this machine and only shown masked afterwards. "Not found" or "clean" never counts as proof that a file is allowed.</p>
-                                        <form id="intel-form" autocomplete="off" novalidate>
-                                            <label class="settings-check"><input id="intel-enabled" type="checkbox" checked> Look up file hashes during triage</label>
-                                            <div class="settings-field">
-                                                <label for="intel-abusech-key">abuse.ch key (MalwareBazaar and ThreatFox)</label>
-                                                <input id="intel-abusech-key" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">One free key from <code>auth.abuse.ch</code> covers both. Leave the masked value as it is to keep the saved one.</p>
-                                                <label class="settings-check"><input id="intel-clear-abusech" type="checkbox"> Remove the saved abuse.ch key</label>
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="intel-vt-key">VirusTotal key</label>
-                                                <input id="intel-vt-key" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">The free key allows 4 requests a minute and its terms exclude commercial use and business workflows. A company SOC needs a licensed key.</p>
-                                                <label class="settings-check"><input id="intel-clear-vt" type="checkbox"> Remove the saved VirusTotal key</label>
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="intel-vt-rpm">VirusTotal requests per minute</label>
-                                                <input id="intel-vt-rpm" type="number" min="0" max="1000" step="1" value="4">
-                                                <p class="settings-help">0 means no limit (licensed key). New values apply to the next alert; no restart needed.</p>
-                                            </div>
-                                            <p id="intel-storage" class="settings-help"></p>
-                                            <p id="intel-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                                            <div class="settings-actions">
-                                                <button type="submit" id="intel-save" class="btn btn-primary btn-sm">Save</button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <div id="cost-content" class="cost-content" style="display: none;">
-                        <div class="session-header">
-                            <h2>Cost</h2>
-                            <div class="session-actions">
-                                <button type="button" id="cost-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
-                            </div>
-                        </div>
-                        <div class="settings-body">
-                            <p id="cost-status" class="settings-help" hidden></p>
-                            <div id="cost-overview" class="cost-page" data-cost-page-content="overview"></div>
-                            <div id="cost-sessions" class="cost-page" data-cost-page-content="sessions" style="display: none;"></div>
-                            <div id="cost-models" class="cost-page" data-cost-page-content="models" style="display: none;"></div>
-                            <div id="cost-calls" class="cost-page" data-cost-page-content="calls" style="display: none;"></div>
-                            <div id="cost-rates" class="cost-page" data-cost-page-content="rates" style="display: none;"></div>
-                        </div>
-                    </div>
-                    <div id="mcp-content" class="settings-content" style="display: none;">
-                        <div class="session-header">
-                            <div class="page-heading">
-                                <h2>MCP Server</h2>
-                                <p class="page-caption">Separate HTTP listener from this web UI. Cursor and Claude can still use stdio.</p>
-                            </div>
-                            <div class="session-actions">
-                                <div class="settings-action-group">
-                                    <span id="mcp-status-badge" class="status-badge">Unknown</span>
-                                    <button id="mcp-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
-                                </div>
-                                <div class="settings-action-group">
-                                    <button id="mcp-start-btn" class="btn btn-primary btn-sm">Start</button>
-                                    <button id="mcp-stop-btn" class="btn btn-secondary btn-sm">Stop</button>
-                                    <button id="mcp-restart-btn" class="btn btn-secondary btn-sm">Restart</button>
-                                </div>
-                                <button id="mcp-save-btn" class="btn btn-primary btn-sm">Save</button>
-                            </div>
-                        </div>
-                        <div class="settings-body settings-grid">
-                            <section class="settings-card" id="mcp-health-card">
-                                <h3>Health</h3>
-                                <dl id="mcp-health-details" class="health-details">
-                                    <div><dt>Status</dt><dd id="mcp-health-status">—</dd></div>
-                                    <div><dt>Bind</dt><dd id="mcp-health-bind">—</dd></div>
-                                    <div><dt>Tools</dt><dd id="mcp-health-tools">—</dd></div>
-                                    <div><dt>Started</dt><dd id="mcp-health-started">—</dd></div>
-                                </dl>
-                                <div id="mcp-integrations" class="integration-pills"></div>
-                                <p id="mcp-last-error" class="settings-status is-error" hidden></p>
-                            </section>
-                            <section class="settings-card" id="mcp-connect-card">
-                                <h3>How to connect</h3>
-                                <div class="settings-field">
-                                    <p class="settings-help">MCP Streamable HTTP (Open WebUI and standard MCP clients)</p>
-                                    <pre id="mcp-http-snippet" class="code-block"></pre>
-                                </div>
-                                <div class="settings-field">
-                                    <p class="settings-help">Stdio (Cursor IDE, Claude Desktop)</p>
-                                    <pre class="code-block">python -m src.mcp.mcp_server</pre>
-                                </div>
-                            </section>
-                            <section class="settings-card" id="mcp-listener-card">
-                                <h3>Listener</h3>
-                                <div class="settings-fields-grid">
-                                    <div class="settings-toggle-row">
-                                        <label class="settings-toggle">
-                                            <input type="checkbox" id="mcp-enabled">
-                                            <span class="toggle-label">MCP HTTP server enabled</span>
-                                        </label>
-                                        <label class="settings-toggle">
-                                            <input type="checkbox" id="mcp-auto-start">
-                                            <span class="toggle-label">Auto-start with the web interface</span>
-                                        </label>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="mcp-host">Host</label>
-                                        <input type="text" id="mcp-host" placeholder="127.0.0.1">
-                                        <p class="settings-help">Use <code>0.0.0.0</code> as the bind host for remote clients.</p>
-                                    </div>
-                                    <div class="settings-field">
-                                        <label for="mcp-port">Port</label>
-                                        <input type="number" id="mcp-port" min="1" max="65535" value="8082">
-                                    </div>
-                                    <div class="settings-field settings-field-wide">
-                                        <label for="mcp-public-url">Public URL</label>
-                                        <input type="text" id="mcp-public-url" placeholder="https://10.10.10.33:8082/mcp">
-                                        <p class="settings-help">A concrete host or IP. Disable TLS only on a trusted private network.</p>
-                                    </div>
-                                    <label class="settings-toggle settings-field-wide">
-                                        <input type="checkbox" id="mcp-tls" checked>
-                                        <span class="toggle-label">Use TLS (recommended)</span>
-                                    </label>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
+                    <!-- include: partials/pages/reports.html -->
+                    <!-- include: partials/pages/home.html -->
+                    <!-- include: partials/pages/detection.html -->
+                    <!-- include: partials/pages/triage.html -->
+                    <!-- include: partials/pages/agent.html -->
+                    <!-- include: partials/pages/audit.html -->
+                    <!-- include: partials/pages/operators.html -->
+                    <!-- include: partials/pages/sessions.html -->
+                    <!-- include: partials/pages/settings_llm.html -->
+                    <!-- include: partials/pages/settings_general.html -->
+                    <!-- include: partials/pages/settings_appearance.html -->
+                    <!-- include: partials/pages/settings_integrations.html -->
+                    <!-- include: partials/pages/cost.html -->
+                    <!-- include: partials/pages/mcp.html -->
                                 </div>
             </div>
         </div>
     </div>
 
-    <div id="toast-region" class="toast-region" aria-live="polite" aria-relevant="additions text"></div>
-
-    <!-- New Session Modal -->
-    <div id="new-session-modal" class="modal" style="display: none;">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3>Create New Session</h3>
-                <span class="close" id="close-session-modal">&times;</span>
-            </div>
-            <div class="modal-body">
-                <label for="session-name">Session Name (optional):</label>
-                <input type="text" id="session-name" placeholder="Leave blank for a random ID">
-            </div>
-            <div class="modal-footer">
-                <button id="create-session-btn" class="btn btn-primary">Create</button>
-                <button id="cancel-session-btn" class="btn btn-secondary">Cancel</button>
-            </div>
-        </div>
-    </div>
+    <!-- include: partials/modals.html -->
 
     <!-- Markdown Rendering Library -->
     <script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
     
     <!-- Core utilities (no dependencies) -->
-    <script src="/static/utils.js?v=6"></script>
-    <script src="/static/toast.js?v=1"></script>
+    <script src="/static/js/core/utils.js?v=7"></script>
+    <script src="/static/js/core/toast.js?v=2"></script>
     
     <!-- API client (no dependencies) -->
-    <script src="/static/api.js?v=26"></script>
+    <script src="/static/js/core/api.js?v=28"></script>
     
     <!-- Component modules (depend on utils) -->
-    <script src="/static/websocket.js?v=2"></script>
-    <script src="/static/terminal.js?v=6"></script>
-    <script src="/static/sessions.js?v=8"></script>
-    <script src="/static/modals.js?v=8"></script>
-    <script src="/static/cost.js?v=2"></script>
-    <script src="/static/reports.js?v=3"></script>
-    <script src="/static/audit.js?v=2"></script>
-    <script src="/static/triage.js?v=9"></script>
-    <script src="/static/detections.js?v=4"></script>
-    <script src="/static/agent.js?v=1"></script>
-    <script src="/static/operators.js?v=1"></script>
+    <script src="/static/js/core/websocket.js?v=3"></script>
+    <script src="/static/js/shell/terminal.js?v=7"></script>
+    <script src="/static/js/shell/sessions.js?v=9"></script>
+    <script src="/static/js/shell/modals.js?v=9"></script>
+    <script src="/static/js/pages/cost.js?v=3"></script>
+    <script src="/static/js/pages/reports.js?v=4"></script>
+    <script src="/static/js/pages/audit.js?v=3"></script>
+    <script src="/static/js/pages/triage.js?v=11"></script>
+    <script src="/static/js/pages/detection_detail.js?v=2"></script>
+    <script src="/static/js/pages/detections.js?v=8"></script>
+    <script src="/static/js/pages/home.js?v=3"></script>
+    <script src="/static/js/pages/agent.js?v=2"></script>
+    <script src="/static/js/pages/operators.js?v=2"></script>
     
     <!-- Main application (depends on all modules) -->
-    <script src="/static/settings.js?v=7"></script>
-    <script src="/static/integrations_settings.js?v=9"></script>
-    <script src="/static/theme.js?v=1"></script>
-    <script src="/static/app.js?v=31"></script>
+    <script src="/static/js/pages/settings.js?v=8"></script>
+    <script src="/static/js/pages/integrations_settings.js?v=10"></script>
+    <script src="/static/js/core/theme.js?v=3"></script>
+    <script src="/static/js/shell/app.js?v=34"></script>
 </body>
 </html>
 

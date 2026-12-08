@@ -72,7 +72,7 @@ def test_login_theme_assets_are_public():
     client = _client()
     tokens = client.get("/static/css/tokens.css")
     login_css = client.get("/static/css/login.css")
-    theme_js = client.get("/static/theme.js")
+    theme_js = client.get("/static/js/core/theme.js")
     assert tokens.status_code == 200
     assert "--color-app" in tokens.text
     assert login_css.status_code == 200
