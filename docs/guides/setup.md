@@ -6,13 +6,13 @@ The wizard asks for the console password, then CrowdStrike Falcon (cloud, API cl
 
 ## Docker Compose
 
-`docker-compose.yml` starts the web app, PostgreSQL, 9Router (a local LLM gateway) and n8n (for the webhook path that is not built yet). Copy `.env.example` to `.env`, fill in the passwords, then:
+`docker-compose.yml` starts the API, a separate always-on triage worker, PostgreSQL, 9Router (a local LLM gateway) and n8n. The Falcon webhook ingestion endpoint is not part of this release. Copy `.env.example` to `.env`, fill in the passwords, then:
 
 ```bash
 docker compose up -d --build
 ```
 
-Open `https://127.0.0.1:8081/setup` (the browser warns about the self-signed certificate the container writes on first start). The app reaches PostgreSQL as `postgres:5432` and gets `DATABASE_URL` from the compose file.
+Open `https://127.0.0.1:8081/setup` (the browser warns about the self-signed certificate the container writes on first start). The API and worker reach PostgreSQL as `postgres:5432` and use the same `DATABASE_URL`.
 
 | What | Where |
 | --- | --- |
@@ -20,16 +20,20 @@ Open `https://127.0.0.1:8081/setup` (the browser warns about the self-signed cer
 | Certificates | `/app/certs` in the `samigpt_certs` volume |
 | Findings, jobs, detections | PostgreSQL, in the `postgres_data` volume |
 | Soul, skills and their history | `/app/agent` in the `samigpt_agent` volume |
+| Worker runtime status | `worker_heartbeats` table in PostgreSQL |
+| Triage tool permission decisions | `tool_permission_audits` table in PostgreSQL (no tool arguments are stored) |
 
 The `samigpt_agent` volume is filled from the image the first time only: a newer image does not replace skills that are already there. Config, certificates and data stay across `up`. `docker compose down -v` deletes the volumes, including the wizard config and the database.
 
-The triage worker runs inside the web container: start the poller and worker from the **Triage** page. The secret protection described below (DPAPI) is a Windows feature, so inside this Linux container secrets in `config.json` are stored as plain text. Keep the volume private.
+The `triage-worker` service owns Falcon polling, queue execution and periodic recovery; it waits for Falcon/LLM configuration during first-time setup and restarts automatically if it exits. The **Triage** page lets an admin enable or disable polling and job processing independently, and configure poll interval, alert scope, look-back, maximum alerts per poll, and worker concurrency. Settings are saved in the database and applied without restarting the worker. The worker service itself must remain running under Docker or another process supervisor; the API does not spawn operating-system processes. For local development, run `python -m src.triage.worker` in a separate terminal next to `python app.py`. SQLite remains the local fallback; Compose explicitly uses PostgreSQL. The secret protection described below (DPAPI) is a Windows feature, so inside these Linux containers secrets in `config.json` are stored as plain text. Keep the shared config volume private.
+
+The console currently uses one configured account with the `admin` role. Every protected route requires that administrator; analyst accounts and a role-management UI have not been introduced.
 
 MCP on the host is `http://127.0.0.1:18082` when MCP TLS is off, and `https://127.0.0.1:18082` when it is on. Health, tools, and JSON-RPC are `/health`, `/tools`, and `POST /rpc`. Send `Authorization: Bearer` and the MCP token from the AI step.
 
 ## Database
 
-The detection store needs a database. Set `DATABASE_URL` (docker compose does this for you; for a local run put it in `.env`, see `.env.example`). With none set, SamiGPT creates a SQLite file at `data/ai_controller/samigpt.db`. Tables are created automatically on start. See [Detection store](detection-store.md).
+Production Compose requires PostgreSQL and sets `DATABASE_URL` for both application processes. For local development, set `DATABASE_URL` to PostgreSQL or leave it unset to use a SQLite file at `data/ai_controller/samigpt.db`. Tables are migrated automatically. See [Detection store](detection-store.md).
 
 For a local PostgreSQL:
 
@@ -60,15 +64,19 @@ Other places that can hold secrets, outside this protection: the `DATABASE_URL` 
 
 Create the API client in the Falcon console under **Support and resources → API clients and keys**. Grant only the scopes you need:
 
-SamiGPT only reads, so two scopes are enough:
+The alerts and hosts integration uses two read scopes. Automatic NGSIEM triage also needs its read scope and the write scope used to create/stop a search job. That write scope does not change endpoint, alert, or telemetry data.
 
 | Scope | Needed for |
 | --- | --- |
 | Alerts: Read | `list_detections`, `get_detection_details` |
 | Hosts: Read | `list_endpoints`, `get_endpoint_summary` |
+| NGSIEM: Read | Read query job status and search results |
+| NGSIEM: Write | Start or stop a query job |
 
-Do not grant any Write scope: nothing in SamiGPT uses it.
+Do not grant other Write scopes.
 
 Only endpoint alerts are read by default (`product:'epp'`). To change that, set `edr.additional_params.alert_filter` to another FQL expression, or `""` for everything.
 
 The client ID goes in `edr.api_key`, the secret in `edr.additional_params.client_secret`, and `edr.base_url` is your cloud's API URL (`https://api.crowdstrike.com` for US-1, `https://api.us-2.crowdstrike.com`, `https://api.eu-1.crowdstrike.com`). The easiest way to enter or change them is **Integrations → CrowdStrike Falcon → Configure**: pick the cloud, paste the client ID and secret, and press **Save and test**. It saves to `config.json`, keeps a masked secret as it is when you only change something else, and tries to authenticate straight away. No restart is needed. Use **Test connection** on the card to check again later.
+
+NGSIEM searches use `edr.additional_params.ngsiem_repository` (default: `base_sensor`). Set it in `config.json` if your tenant uses a different repository.

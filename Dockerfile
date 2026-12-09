@@ -1,4 +1,4 @@
-# Image for the SamiGPT web app (used by docker-compose.yml). The triage worker runs inside it: start it from the Triage page.
+# Shared image for the API and separate triage-worker services in docker-compose.yml.
 FROM python:3.11-slim-bookworm
 
 WORKDIR /app

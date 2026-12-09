@@ -342,13 +342,6 @@ async def save_edr_config(body: EdrConfigBody):
     except Exception:
         logger.warning("Could not reload the Falcon client on the running MCP server", exc_info=True)
     try:
-        from ....triage.service import get_service
-
-        get_service().invalidate_readiness()
-    except Exception:
-        pass
-
-    try:
         test = await _test_integration("edr")
     except Exception as exc:  # saved, but the credentials did not work: say so plainly
         test = _result(False, f"Saved, but the connection test failed: {exc}")

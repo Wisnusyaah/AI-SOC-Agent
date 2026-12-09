@@ -1,11 +1,14 @@
 """CrowdStrike Falcon EDR client, with the Falcon HTTP API faked."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from src.api.edr import DetectionType, Platform
 from src.core.config import EDRConfig, SamiConfig
 from src.core.errors import IntegrationError
 from src.integrations.edr.falcon import falcon_http
+from src.integrations.edr.falcon import falcon_client
 from src.integrations.edr.falcon.falcon_client import FalconEDRClient
 from src.integrations.edr.falcon.falcon_http import FalconHttpClient
 
@@ -153,6 +156,19 @@ def test_from_config_builds_a_client():
     assert built._http.base_url == "https://api.eu-1.crowdstrike.com"
     assert built._http.client_id == "cid"
     assert built._http.verify_ssl is False
+    assert built.ngsiem_repository == "base_sensor"
+
+
+def test_from_config_reads_the_ngsiem_repository():
+    cfg = SamiConfig(
+        edr=EDRConfig(
+            edr_type="falcon",
+            base_url="https://api.crowdstrike.com",
+            api_key="cid",
+            additional_params={"client_secret": "sec", "ngsiem_repository": "custom_repo"},
+        )
+    )
+    assert FalconEDRClient.from_config(cfg).ngsiem_repository == "custom_repo"
 
 
 # -- hosts -----------------------------------------------------------------
@@ -325,6 +341,111 @@ def test_a_long_host_list_is_fetched_in_batches_of_100(fake, client):
     endpoints = client.list_endpoints(limit=500)
     assert [len(batch) for batch in seen] == [100, 100, 50]
     assert len(endpoints) == 250 and endpoints[0].id == "id-0" and endpoints[-1].id == "id-249"
+
+
+def test_ngsiem_search_creates_polls_and_returns_bounded_results(fake, client, monkeypatch):
+    query = 'aid="dev-001" AND event_simpleName="ProcessRollup2"'
+    monkeypatch.setattr(
+        falcon_client,
+        "_now",
+        lambda: datetime(2026, 11, 19, 14, 14, 9, tzinfo=timezone.utc),
+    )
+    job_path = "/humio/api/v1/repositories/base_sensor/queryjobs/job-123"
+    fake.route("POST", "/humio/api/v1/repositories/base_sensor/queryjobs", _Response(200, {"id": "job-123"}))
+    fake.route(
+        "GET",
+        job_path,
+        _Response(200, {
+            "done": True,
+            "events": [{"aid": "dev-001", "event": index} for index in range(110)],
+            "metaData": {"eventCount": 110, "costs": {"staticCost": 1.5}, "warnings": []},
+        }),
+    )
+
+    result = client.search_ngsiem(
+        query,
+        "2026-11-12T14:14:09Z",
+        "2026-11-19T14:14:09Z",
+    )
+
+    assert result["success"] is True
+    assert result["event_count"] == 110 and len(result["events"]) == 100
+    assert result["costs"] == {"staticCost": 1.5}
+    assert fake.calls[0][:4] == (
+        "POST",
+        "/humio/api/v1/repositories/base_sensor/queryjobs",
+        None,
+        {
+            "queryString": f'{query} | head(100)',
+            "start": "604800s",
+            "end": "0s",
+            "timeZone": "UTC",
+            "isLive": False,
+            "allowEventSkipping": True,
+        },
+    )
+    assert fake.calls[1][0:4] == (
+        "GET",
+        job_path,
+        {"paginationLimit": 100, "paginationOffset": 0},
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "query,start,end",
+    [
+        ("", "2026-11-18T14:14:09Z", "2026-11-19T14:14:09Z"),
+        ("aid=*", "2026-11-18T14:14:09Z", "2026-11-19T14:14:09Z"),
+        ('aid="dev-001" OR aid="*"', "2026-11-18T14:14:09Z", "2026-11-19T14:14:09Z"),
+        ('aid="dev-001"', "invalid", "2026-11-19T14:14:09Z"),
+        ('aid="dev-001"', "2026-11-19T14:14:09Z", "2026-11-18T14:14:09Z"),
+        ('aid="dev-001"', "2026-11-11T14:14:09Z", "2026-11-19T14:14:09Z"),
+    ],
+)
+def test_ngsiem_search_rejects_invalid_or_unbounded_inputs(fake, client, query, start, end):
+    with pytest.raises(IntegrationError, match="NGSIEM"):
+        client.search_ngsiem(query, start, end)
+    assert fake.calls == []
+
+
+def test_ngsiem_search_rejects_an_unsafe_repository(fake):
+    unsafe = FalconEDRClient(
+        FalconHttpClient("https://api.crowdstrike.com", "cid", "sec"),
+        ngsiem_repository="../base_sensor",
+    )
+    with pytest.raises(IntegrationError, match="repository"):
+        unsafe.search_ngsiem("aid=*", "2026-11-18T00:00:00Z", "2026-11-19T00:00:00Z")
+    assert fake.calls == []
+
+
+def test_ngsiem_search_rejects_unscoped_or_unbounded_cql(fake, client):
+    with pytest.raises(IntegrationError, match="must start with"):
+        client.search_ngsiem(
+            "aid=* | head(100)",
+            "2026-11-18T00:00:00Z",
+            "2026-11-19T00:00:00Z",
+        )
+    assert fake.calls == []
+
+
+def test_ngsiem_search_timeout_stops_the_query_job(fake, client, monkeypatch):
+        from src.integrations.edr.falcon import falcon_client
+
+        monkeypatch.setattr(falcon_client, "_NGSIEM_QUERY_TIMEOUT_SECONDS", 0)
+        fake.route("POST", "/humio/api/v1/repositories/base_sensor/queryjobs", _Response(200, {"id": "job-123"}))
+        fake.route("DELETE", "/humio/api/v1/repositories/base_sensor/queryjobs/job-123", _Response(200, {}))
+
+        with pytest.raises(IntegrationError, match="did not finish within"):
+            client.search_ngsiem(
+                'aid="dev-001" | head(100)',
+                "2026-11-18T00:00:00Z",
+                "2026-11-19T00:00:00Z",
+            )
+        assert [call[:2] for call in fake.calls] == [
+            ("POST", "/humio/api/v1/repositories/base_sensor/queryjobs"),
+            ("DELETE", "/humio/api/v1/repositories/base_sensor/queryjobs/job-123"),
+        ]
 
 
 def test_list_detections_keeps_the_query_order_even_if_falcon_scrambles_the_details(fake, client):

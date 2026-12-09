@@ -1,7 +1,7 @@
 """
 MCP (Model Context Protocol) server for SamiGPT.
 
-Four read-only Falcon tools (alerts and hosts) over JSON-RPC 2.0: through ``handle_request`` (in-process, which
+Falcon read tools (alerts, hosts, and NGSIEM telemetry) over JSON-RPC 2.0: through ``handle_request`` (in-process, which
 is how the triage worker uses it), over HTTP (``http_server.py``) or over stdio (``python -m src.mcp.mcp_server``).
 Nothing here changes an endpoint.
 """
@@ -69,6 +69,25 @@ _TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "required": ["detection_id"],
         },
     },
+    "search_ngsiem": {
+        "description": (
+            "Run a bounded CrowdStrike NGSIEM CQL search. CQL must start with an aid equality and may contain "
+            "up to five AND-connected field equality filters. The backend appends head(100), limits the time "
+            "range to 7 days, and returns at most 100 events."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query_string": {
+                    "type": "string",
+                    "description": "CQL beginning with aid=\"<device_id>\" and optional AND field equality filters",
+                },
+                "start": {"type": "string", "description": "ISO-8601 UTC search start"},
+                "end": {"type": "string", "description": "ISO-8601 UTC search end"},
+            },
+            "required": ["query_string", "start", "end"],
+        },
+    },
 }
 
 
@@ -132,6 +151,8 @@ class SamiGPTMCPServer:
             self._mcp_logger.warning("No tools registered: Falcon is not configured (edr block in config.json).")
             return
         for name, schema in _TOOL_SCHEMAS.items():
+            if name == "search_ngsiem" and not callable(getattr(self.edr_client, name, None)):
+                continue
             self.tools[name] = {"name": name, **schema}
         self._mcp_logger.info("Registered %s Falcon tools", len(self.tools))
 
@@ -234,6 +255,13 @@ class SamiGPTMCPServer:
             "get_endpoint_summary": lambda: tools_edr.get_endpoint_summary(endpoint_id=args["endpoint_id"], client=client),
             "get_detection_details": lambda: tools_edr.get_detection_details(detection_id=args["detection_id"], client=client),
         }
+        search_ngsiem = getattr(client, "search_ngsiem", None)
+        if callable(search_ngsiem):
+            handlers["search_ngsiem"] = lambda: search_ngsiem(
+                query_string=args.get("query_string"),
+                start=args.get("start"),
+                end=args.get("end"),
+            )
         handler = handlers.get(tool_name)
         if handler is None or client is None:
             raise ValueError(f"Tool not available: {tool_name}")

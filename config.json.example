@@ -4,14 +4,15 @@
     "log_level": "INFO"
   },
   "edr": {
-    "_comment": "CrowdStrike Falcon. base_url is your Falcon cloud API URL (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com). api_key is the API client ID; the client secret goes in additional_params. Scopes: Alerts (Read) and Hosts (Read). SamiGPT only reads.",
+    "_comment": "CrowdStrike Falcon. base_url is your Falcon cloud API URL (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com). api_key is the API client ID; the client secret goes in additional_params. Scopes: Alerts (Read), Hosts (Read), NGSIEM (Read and Write). NGSIEM Write only creates/stops a query job; no endpoint, alert, or telemetry is changed.",
     "edr_type": "falcon",
     "base_url": "https://api.crowdstrike.com",
     "api_key": "your-falcon-client-id-here",
     "timeout_seconds": 30,
     "verify_ssl": true,
     "additional_params": {
-      "client_secret": "your-falcon-client-secret-here"
+      "client_secret": "your-falcon-client-secret-here",
+      "ngsiem_repository": "base_sensor"
     }
   },
   "ai_controller": {

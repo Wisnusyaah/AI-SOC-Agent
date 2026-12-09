@@ -1,7 +1,7 @@
 """
 Whole pipeline, with only the outside world faked:
 
-    fake Falcon HTTP -> real FalconEDRClient (read-only) -> real Poller / store / queue
+    fake Falcon HTTP -> real FalconEDRClient -> real Poller / store / queue
         -> real MCP server -> real TriageRunner + Worker -> findings table
 
 The LLM is a script that calls the tools the way a model would.
@@ -42,6 +42,16 @@ def falcon(monkeypatch):
     fake.route("GET", "/alerts/queries/alerts/v2", _Response(200, {"resources": [ALERT["composite_id"]]}))
     fake.route("POST", "/alerts/entities/alerts/v2", _Response(200, {"resources": [ALERT]}))
     fake.route("GET", "/devices/entities/devices/v2", _Response(200, {"resources": [DEVICE]}))
+    fake.route("POST", "/humio/api/v1/repositories/base_sensor/queryjobs", _Response(200, {"id": "job-123"}))
+    fake.route(
+        "GET",
+        "/humio/api/v1/repositories/base_sensor/queryjobs/job-123",
+        _Response(200, {
+            "done": True,
+            "events": [{"aid": "dev-001", "event_simpleName": "ProcessRollup2", "CommandLine": ALERT["cmdline"]}],
+            "metaData": {"eventCount": 1, "costs": {"staticCost": 1.0}, "warnings": []},
+        }),
+    )
     return fake
 
 
@@ -54,8 +64,18 @@ class ScriptedModel:
         self.tool_names = []
         self.tool_results = {}
         self.injected_text = injected_text
+        self.planned_query = ""
 
     async def complete(self, prompt, **kwargs):
+        if kwargs.get("mcp_client") is None:
+            self.planned_query = prompt
+            return LLMResult(
+                success=True,
+                text='{"query":"event_simpleName=\\"ProcessRollup2\\"","window_hours":24}',
+                provider="scripted",
+                model="script-1",
+                usage={"total_tokens": 10},
+            )
         mcp = kwargs["mcp_client"]
         self.tool_names = [tool["name"] for tool in await mcp.list_tools()]
         # The rules text mentions the tag too; the data block is the last one.
@@ -94,7 +114,7 @@ def _pipeline(store, model):
 
 
 @pytest.mark.asyncio
-async def test_a_falcon_alert_ends_as_a_finding_and_nothing_was_written_to_falcon(falcon, make_store):  # noqa: F811
+async def test_a_falcon_alert_ends_as_a_finding_with_bounded_ngsiem_evidence(falcon, make_store):  # noqa: F811
     store = make_store()
     model = ScriptedModel()
     queue, poller, worker = _pipeline(store, model)
@@ -105,7 +125,7 @@ async def test_a_falcon_alert_ends_as_a_finding_and_nothing_was_written_to_falco
     finally:
         poller.close()
 
-    # The model saw only read tools, and its isolate attempt was refused.
+    # The model saw only alert/host read tools, and its isolate attempt was refused.
     assert "get_detection_details" in model.tool_names and "isolate_endpoint" not in model.tool_names
     assert "not found" in model.tool_results["isolate"].lower() or "error" in model.tool_results["isolate"].lower()
 
@@ -116,13 +136,21 @@ async def test_a_falcon_alert_ends_as_a_finding_and_nothing_was_written_to_falco
         assert finding.evidence == ["powershell.exe -enc AAAA"]  # the invented ticket quote is not evidence
         assert finding.tool_trace[0]["name"] == "get_detection_details"
         assert finding.tool_trace[0]["phase"] == "prefetch"
+        assert finding.ngsiem["status"] == "complete"
+        assert finding.ngsiem["event_count"] == 1
+        assert finding.ngsiem["events"][0]["CommandLine"] == ALERT["cmdline"]
         rec = session.scalars(sa.select(Recommendation)).one()
         assert (rec.kind, rec.status) == ("contain", "proposed")  # advice only, nothing executed
     assert store.get(ALERT["composite_id"])["state"] == "done"
 
-    # Falcon only ever saw reads (plus the Alerts "entities" lookup, which is a POST that reads).
-    writes = [c for c in falcon.calls if c[0] not in ("GET",) and c[1] != "/alerts/entities/alerts/v2"]
-    assert writes == []
+    # The only additional POST is the bounded search job; no endpoint or alert state was changed.
+    query_jobs = [c for c in falcon.calls if c[1].endswith("/queryjobs")]
+    assert len(query_jobs) == 1 and query_jobs[0][0] == "POST"
+    assert query_jobs[0][3]["queryString"] == (
+        'aid="dev-001" AND event_simpleName="ProcessRollup2" | head(100)'
+    )
+    assert query_jobs[0][3]["allowEventSkipping"] is True
+    assert not any("devices-actions" in c[1] or "real-time-response" in c[1] for c in falcon.calls)
 
     # The next poll finds the same open alert and does not triage it again.
     again = await asyncio.to_thread(poller.poll_once)
@@ -156,10 +184,20 @@ class RecordingModel:
 
     def __init__(self):
         self.prompt = ""
+        self.planner_prompt = ""
         self.results = []
         self.tool_names = []
 
     async def complete(self, prompt, **kwargs):
+        if kwargs.get("mcp_client") is None:
+            self.planner_prompt = prompt
+            return LLMResult(
+                success=True,
+                text='{"query":"aid=\\"dev-001\\"","window_hours":24}',
+                provider="rec",
+                model="m",
+                usage={},
+            )
         mcp = kwargs["mcp_client"]
         self.prompt = prompt
         self.tool_names = [t["name"] for t in await mcp.list_tools()]

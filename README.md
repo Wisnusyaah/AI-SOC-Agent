@@ -2,7 +2,7 @@
 
 An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict for an analyst. It is built from the SamiGPT / AI-SOC-Agent project ([M507/AI-SOC-Agent](https://github.com/M507/AI-SOC-Agent)) and trimmed to one integration: **CrowdStrike Falcon EDR**.
 
-**Falcon is read-only.** The Falcon client has no call that changes anything: no isolate, no kill, no Real Time Response, no closing alerts. The agent reads alerts and hosts and writes a finding. The analyst decides what to do.
+**Falcon never changes endpoints or alert state.** The agent reads alerts, hosts, and bounded NGSIEM telemetry; NGSIEM searches create and poll a query job but do not modify endpoint, alert, or telemetry data. No isolate, kill, Real Time Response, or alert-closing action is available. The agent writes a finding; the analyst decides what to do.
 
 ## What it does
 
@@ -10,7 +10,7 @@ An AI agent that triages CrowdStrike Falcon endpoint alerts and leaves a verdict
 2. The worker triages each new alert with an AI model and stores a **finding**: verdict, assessment, the skill's checks with quoted evidence, a confidence percentage computed from them, and recommendations. The agent writes in Bahasa Indonesia. Its persona is in `agent/soul.md` and its checklists in `agent/skills/`.
 3. You read the alerts and the findings on the **Detection** page. The **Triage** page runs the pipeline.
 
-The model gets four read tools, never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [docs/guides/triage.md](docs/guides/triage.md).
+Before the triage analysis runs, a separate LLM call proposes a host-scoped CQL query and chooses a search duration based on the redacted alert context. Set the maximum duration (1 hour to 7 days) on the Triage page; the backend validates the CQL, bounds the duration, centers the window on the detection time, and caps results at 100 events. The analysis model gets the results as evidence plus four alert/host read tools; it never sees what an analyst decided (blind), and e-mail addresses are masked before anything is sent. Details: [docs/guides/triage.md](docs/guides/triage.md).
 
 | MCP tool | What it does |
 | --- | --- |
@@ -18,6 +18,7 @@ The model gets four read tools, never sees what an analyst decided (blind), and 
 | `get_detection_details` | Severity, tactic and technique, file, hash, process, command line, user |
 | `list_endpoints` | Falcon-managed hosts, most recently seen first |
 | `get_endpoint_summary` | Hostname, platform, last seen, primary user, isolation state |
+| `search_ngsiem` | Endpoint-scoped CQL search, max 7 days and 100 events |
 
 ## Quick start
 
@@ -46,13 +47,16 @@ With an empty `web.password`, the app opens the setup wizard at `/setup`: consol
   "api_key": "<Falcon API client ID>",
   "timeout_seconds": 30,
   "verify_ssl": true,
-  "additional_params": { "client_secret": "<Falcon API client secret>" }
+  "additional_params": {
+    "client_secret": "<Falcon API client secret>",
+    "ngsiem_repository": "base_sensor"
+  }
 }
 ```
 
-`base_url` is your cloud: US-1 `https://api.crowdstrike.com`, US-2 `https://api.us-2.crowdstrike.com`, EU-1 `https://api.eu-1.crowdstrike.com`. Credentials that still look like the placeholders (`your-...`) are treated as not configured, so Falcon is never called with them.
+`base_url` is your cloud: US-1 `https://api.crowdstrike.com`, US-2 `https://api.us-2.crowdstrike.com`, EU-1 `https://api.eu-1.crowdstrike.com`. Grant **Alerts: Read**, **Hosts: Read**, and **NGSIEM: Read** + **NGSIEM: Write**; the NGSIEM write scope only starts/stops a query job. `ngsiem_repository` defaults to `base_sensor` and can be changed to the tenant's NGSIEM repository. Credentials that still look like the placeholders (`your-...`) are treated as not configured, so Falcon is never called with them.
 
-API client scopes: **Alerts: Read** and **Hosts: Read**. Nothing else is needed. Use **Settings → Integrations → Test** to confirm the credentials authenticate.
+Use **Settings → Integrations → Test** to confirm the credentials authenticate.
 
 Only endpoint alerts are read by default (`product:'epp'`), because only they have a host and a process. Change this with `edr.additional_params.alert_filter` (an FQL expression; `""` means no filter).
 
@@ -66,7 +70,7 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 | --- | --- |
 | Home | The opening page: waiting and triaged counts, alerts per day, verdicts, what still needs a decision |
 | Detection | Every alert Falcon reported (repeats folded), with Falcon's status, the pipeline state and the agent's finding; filter, search, triage an alert again |
-| Triage | Start and stop the poller and the worker, see the pipeline and the queue |
+| Triage | See the external worker, pipeline and queue status |
 | Sessions | Ask the AI a question in a chat, with the Falcon read tools |
 | Agent | Edit the agent's persona and its skills (what to check for each kind of alert), with version history |
 | AI provider, MCP | Which model answers (Open WebUI, OpenAI, OpenRouter, or any OpenAI-compatible URL) and the MCP listener |
@@ -75,16 +79,19 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 | Audit, Reports | Sign-ins and chats; saved write-ups |
 | Settings, Setup | Appearance, general options, console account, the setup wizard |
 
-## Triage worker (no UI needed)
+## Separate API and triage worker
 
 ```bash
-python -m src.triage.worker          # poll Falcon, triage every new alert, store a finding for each
-python -m src.triage.worker --once   # one poll, work the queue dry, exit
+docker compose up -d --build        # starts the API and always-on triage-worker separately
+python -m src.triage.worker          # local alternative: run beside python app.py
+python -m src.triage.worker --once   # one poll, reconcile and drain the queue, then exit
 ```
 
-Several workers can share one PostgreSQL. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, the queue and the stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
+The Triage page reports worker heartbeats and lets an admin control Falcon polling and job processing, including interval, alert scope, look-back, poll limit and concurrency. The separate worker service must still be running under Docker or another process supervisor; the API does not spawn operating-system processes. The API and worker share PostgreSQL in Compose. Several workers can share that database; job leases prevent duplicate claims and a PostgreSQL advisory lock elects one Falcon poller. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, queue and stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
 
-Set the database with `DATABASE_URL` (see `.env.example`). Without it, SamiGPT uses a SQLite file at `data/ai_controller/samigpt.db`.
+Production Compose uses PostgreSQL. For local development and tests, set `DATABASE_URL` to PostgreSQL or leave it unset to use SQLite at `data/ai_controller/samigpt.db`.
+
+The console currently has one configured administrator account. All authenticated API and UI access is admin-only; an Analyst role and webhook ingestion endpoint are not enabled yet.
 
 ### IOC enrichment (file hashes)
 
@@ -106,7 +113,7 @@ src/
   api/edr.py                         vendor-neutral EDR interface and DTOs (read-only)
   integrations/edr/falcon/           CrowdStrike Falcon client (OAuth2, alerts, hosts)
   orchestrator/tools_edr.py          the EDR tools the model can call
-  mcp/                               MCP server (four tools), HTTP listener, factory
+  mcp/                               MCP server (alert/host tools and NGSIEM search), HTTP listener, factory
   ai_controller/                     web UI, chat sessions, cost ledger, audit
   detections/                        detection store: ingest and dedupe
   triage/                            job queue, poller, worker, skills, prompt, scoring, findings, redaction

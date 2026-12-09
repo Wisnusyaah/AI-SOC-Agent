@@ -1,32 +1,23 @@
 # Triage worker
 
-The worker turns Falcon alerts into **findings**: a verdict, the evidence behind it, and advice for an analyst. It runs on its own, with no browser open, and is **read-only**: it can read alerts and hosts, and nothing it does can change an endpoint.
+The worker turns Falcon alerts into **findings**: a verdict, the evidence behind it, and advice for an analyst. It runs on its own, with no browser open, and never changes endpoints or alert state. As part of each triage, it starts and polls a bounded NGSIEM search job; no telemetry is changed.
 
 Code: `src/triage/` (queue, poller, runner, verdict, worker, findings), tables in `src/db/models.py`.
 
-## Run it from the web UI
+## Runtime architecture
 
-Open **Triage**. At the top there are two independent controls:
+The API and triage worker are separate processes and share the same database:
 
-| Control | What it does | Costs tokens |
-| --- | --- | --- |
-| **Poller** | Pulls endpoint alerts from Falcon every N seconds (you pick: 30 s to 15 min) for the last N hours (1 hour to 90 days), stores them, and queues one job per new alert. **Alerts**: *Open only* (status new in Falcon, the default) or *Open and closed* | No |
-| **Worker** | Triages the queued jobs with the AI, 1 to 4 at the same time | Yes, one AI run per alert |
+```text
+Analyst → HTTPS API / Web UI → PostgreSQL ← triage-worker
+                                      ↑          ├─ Falcon poller
+                                      │          ├─ reconciliation scheduler
+                                      └──────────┴─ job runner → AI / read-only MCP tools
+```
 
-They do not depend on each other:
+In Docker Compose, `samigpt` is the API service and `triage-worker` is the always-on worker service. The Triage page can enable or disable polling and job processing independently; those desired states are stored in the shared database and applied by the worker. The worker process/container itself must still be managed by Docker or another process supervisor. For a local run, start `python -m src.triage.worker` in a separate terminal next to `python app.py`.
 
-- **Poller only**: alerts keep arriving and are **held in the queue**. The page says "N alert(s) are held in the queue" and nothing is sent to the AI.
-- **Worker only**: it works through whatever is already queued, without asking Falcon for more.
-- **Both**: the normal mode.
-
-Good to know:
-
-- Neither starts by itself. After `python app.py` restarts, both are off until you start them.
-- Starting the worker asks for confirmation when alerts are waiting, because each one is an AI run.
-- **Stop worker** lets the alerts it is working on finish (it shows "Stopping…"), then stops. If the app itself is shut down while an alert is in flight, that job goes back to the queue without using up an attempt.
-- A part that cannot start shows the reason instead (Falcon not configured, or no model set).
-- Settings are locked while a part is running. Stop it to change them.
-- If the command-line worker is running too, only one of the pollers polls. The other one says so and stays idle.
+The worker continuously polls Falcon and executes jobs. A PostgreSQL advisory lock ensures only one worker polls Falcon at a time; job leases prevent duplicate claims. Every 30 seconds the reconciliation scheduler re-enqueues detections still marked `new` and expires jobs whose final lease elapsed, even if a Falcon poll failed. The worker's heartbeat and latest poll/job status are persisted in `worker_heartbeats` for the API and UI to read. Every AI tool allow/deny decision is also recorded in `tool_permission_audits`, without storing tool arguments.
 
 ## Run it from a terminal
 
@@ -34,12 +25,14 @@ The same pipeline without the web UI. Start it in a terminal, next to `python ap
 
 ```powershell
 python -m src.triage.worker                  # poll Falcon every 2 minutes and triage what is new
-python -m src.triage.worker --once           # poll once, triage everything waiting, then exit
+python -m src.triage.worker --once           # poll once, reconcile and drain the queue, then exit
 python -m src.triage.worker --no-poller      # only triage; another worker polls
+python -m src.triage.worker --reconcile-interval 30
+python -m src.triage.worker --wait-for-config # wait for first-time Falcon/LLM setup
 python -m src.triage.worker --hours-back 720 # first run: also take the last 30 days of open alerts
 ```
 
-It uses the same `config.json` (Falcon credentials, LLM provider) and the same database as the web UI. It refuses to start if Falcon is missing or if no LLM provider is usable. You can start several workers against one PostgreSQL: they never take the same job, and only one of them polls.
+It uses the same `config.json` (Falcon credentials, LLM provider) and database as the API. Without `--wait-for-config` it refuses to start if Falcon is missing or if no LLM provider is usable. Several worker processes can share one PostgreSQL: they never take the same job, and only one of them polls. Restart the worker after changing Falcon credentials; the active LLM/model configuration is refreshed for each job.
 
 ## How an alert becomes a finding
 
@@ -51,11 +44,13 @@ Falcon ──poll──▶ detections (dedupe) ──▶ jobs ──claim──�
 1. **Poll.** One worker holds the poller lock (a PostgreSQL advisory lock) and asks Falcon for open endpoint alerts (`product:'epp'` and `status:'new'`) created in the last `hours-back` hours. If that worker dies, another takes over within one poll interval. Falcon errors (rate limit, outage) are logged and retried next cycle.
 2. **Store and dedupe.** Same rules as the [detection store](detection-store.md). A repeat of an incident already stored is counted on the original and gets no job.
 3. **Queue.** Every new detection gets one job and the detection becomes `queued`. Polling the same alert again never creates a second job.
-4. **Claim.** A worker takes the most severe job first (`FOR UPDATE SKIP LOCKED`) and holds it with a lease, renewed every third of the lease. A worker that dies simply lets the lease run out and the job is taken again.
-5. **Run.** The worker loads `agent/soul.md` and the skills, fetches the alert and its host through the same guard the model uses, picks one skill from the alert's rule, and runs the model. The model can then call the four read tools as often as it likes.
-6. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
-7. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
-8. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
+4. **Reconcile.** Every 30 seconds, the scheduler recovers stored `new` detections missed between ingestion and queueing, and final-attempt jobs whose worker lease expired.
+5. **Claim.** A worker takes the most severe job first (`FOR UPDATE SKIP LOCKED`) and holds it with a lease, renewed every third of the lease. A worker that dies simply lets the lease run out and the job is taken again.
+6. **Plan and search.** A separate LLM call sees the redacted alert and host context and proposes optional CQL equality filters plus a total search duration within the maximum configured on the Triage page (1 hour to 7 days). The backend prepends the exact alert endpoint as the `aid` filter, allows at most five additional `AND`-connected field equality filters, and appends `| head(100)`. It rejects `OR`, wildcards, extra pipes, and other query syntax. The backend validates the duration, centers the selected window on the detection timestamp, enforces the hard 7-day maximum, and executes the query. Falcon query-job times are sent as relative durations (for example, `86400s`); a window's future end is clipped at the current time. Search results and query metadata are included in the finding and shown to the analysis model as untrusted evidence. If planning or search fails, the error is recorded and triage continues with the alert and host data.
+7. **Run.** The worker loads `agent/soul.md` and the skills, picks one skill from the alert's rule, and runs the analysis model. It can call the four alert/host read tools as often as it likes, but it cannot submit arbitrary NGSIEM queries.
+8. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
+9. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
+10. **Store.** The finding, its recommendations, the job (`succeeded`) and the detection (`done`) are written in one transaction. A worker that lost its lease writes nothing.
 
 ## Soul and skills
 
@@ -126,7 +121,7 @@ The percentage is **the share of the skill's checks that have a quote found in t
 
 The model is not given the whole system. For every alert:
 
-- **Four read tools only**: `get_detection_details`, `get_endpoint_summary`, `list_detections`, `list_endpoints`. The MCP server offers the same four, and the worker's client still checks every call against that list and refuses the rest, so a tool added later would not reach the model by accident. A refused call is not executed, and it is shown on the finding as "Tried a tool it may not use", because alert text comes from the endpoint and an alert that talks the model into a write tool is worth looking at.
+- **Four read tools only**: `get_detection_details`, `get_endpoint_summary`, `list_detections`, `list_endpoints`. The MCP server offers the same four, and the worker's client still checks every call against that list and refuses the rest, so a tool added later would not reach the model by accident. A refused call is not executed, appears on the finding when a run completes, and is persisted to `tool_permission_audits` even if the run fails.
 - **Blind**: the analyst's decision is removed from everything the model sees: status, resolution, comments, assignee, tags and resolution times, in the alert and in every other alert the tools return. Without this the model copies the analyst ("an analyst already closed this as a false positive") instead of judging the evidence. Host state such as `contained` stays, because it is not an analyst decision.
 - **E-mail addresses are masked** before the triage worker sends anything, in the prompt and in every tool result. Each distinct address becomes `<email-N>`, numbered per alert, so one address keeps one token. The real addresses stay in your local database only. The model's answer therefore contains tokens, not addresses, and the Detection page shows how many were masked. Covered: ordinary and non-ASCII addresses and the URL-encoded form (`bob%40corp.com`). Not covered: addresses written as words ("bob at corp dot com"). Anything shaped like an address is masked, so `ssh admin@db01.corp.local` loses its user and host to one token, and `git@github.com:org/repo` too.
 - **A status filter is not offered.** `list_detections(only_open=...)` is hidden from the model and dropped if it sends it: asking for open alerts only and comparing with the full list would show which alert an analyst had handled.
@@ -180,11 +175,11 @@ The worker reads the AI settings again for every job, so a provider or model cha
 
 **Triage page:**
 
-- The poller and worker controls are at the top (see above).
-- The strip below them follows an alert through the pipeline: detections stored, queued, running, findings, failed.
+- The poller and worker cards show the latest status reported by the external worker. Admins can enable or disable each component; a disabled worker stops claiming new jobs and lets active jobs finish, leaving remaining jobs queued. The selects auto-save poll interval, alert scope, maximum alerts per poll, look-back window, and worker concurrency. Changes are persisted and applied by the worker without restarting it. If the worker service itself is offline, start it with Docker or the deployment's process supervisor.
+- The strip follows an alert through the pipeline: detections stored, queued, running, findings, failed.
 - **Queue and failures** lists jobs that are waiting, running or failed, with the last error.
 
-Between them the pages can start and stop the poller and the worker, and queue a finished alert again (**Triage again**, on the Detection page). They cannot edit a finding or touch an endpoint.
+The pages can queue a finished alert again (**Triage again**, on the Detection page), but cannot manage the worker process, edit a finding, or touch an endpoint. The app has one configured administrator account; all authenticated API routes are admin-only. Analyst accounts are not implemented yet.
 
 **API** (needs the console sign-in). The first four only read:
 
@@ -195,18 +190,17 @@ Between them the pages can start and stop the poller and the worker, and queue a
 | `GET /api/triage/findings?verdict=suspicious&endpoint_id=...` | Findings, newest first |
 | `GET /api/triage/findings/<id>` | One finding with evidence, the tool calls, tokens used, the model's full answer and its recommendations |
 
-| `GET /api/triage/service` | State of the poller and worker started from the console, and whether each could start now (with the reason if not) |
-| `POST /api/triage/service/poller/start` (`{"interval_seconds", "hours_back"}`), `.../poller/stop` | Start or stop the poller |
-| `POST /api/triage/service/worker/start` (`{"concurrency"}`), `.../worker/stop` | Start or stop the worker |
+| `GET /api/triage/service` | Latest external worker heartbeat, poller state, and job counters |
+| `PUT /api/triage/service/settings` | Save poll interval, open/closed scope, look-back, maximum alerts, and concurrency |
+| `POST /api/triage/service/poller/start` / `.../poller/stop` | Set the desired polling state; applied by the worker process |
+| `POST /api/triage/service/worker/start` / `.../worker/stop` | Set the desired queue-processing state; active jobs finish before stopping |
 | `POST /api/triage/detections/<id>/retriage` | Queue a finished alert for triage again (409 while it is waiting or running) |
-
-A start that is refused returns 400 with the reason, or 409 when it is already running or still stopping.
 
 Or in SQL: `select verdict, count(*) from findings group by verdict;`
 
 ## Settings
 
-See `.env.example`: poll interval, `hours-back`, concurrency, lease, attempts and retry delay.
+Poll interval, alert scope, look-back, maximum alerts and concurrency can be changed from the Triage page; the saved values take precedence over startup environment and CLI defaults. See `.env.example` for those defaults and for reconciliation interval, lease, attempts and retry delay. Production Compose uses PostgreSQL; local development can use PostgreSQL or the default SQLite file.
 
 ## Known limits
 
@@ -218,12 +212,12 @@ See `.env.example`: poll interval, `hours-back`, concurrency, lease, attempts an
 
 ## Trying it on past alerts
 
-Real alerts can be rare. To try the triage on what is already in Falcon, set the poller to **Alerts: Open and closed** (command line: `--include-closed`) and a longer **Look back** (2 or 3 days). *Open only* is status `new`. *Open and closed* also takes `in_progress`, `reopened` and `closed` alerts, which are the ones an analyst already looked at.
+Real alerts can be rare. To pull existing alerts from Falcon, set **Alert** to *Open + closed* and **Ke belakang** to cover the alert (for example, 3 days) in the Triage page. *Hanya open* is status `new`; *Open + closed* also takes `in_progress`, `reopened` and `closed` alerts.
 
-**Keep it small.** The poller has a **Max per poll** setting (5 to 200, command line `--max-alerts`): the most alerts one poll takes from Falcon, newest first. Every alert that is queued becomes one AI run, so with *Open and closed* and a long look-back the default of 200 could queue 200 runs. Choosing *Open and closed* in the page sets it to 10 for you. Nothing is triaged until you start the worker, and the worker asks for confirmation with the number of waiting alerts, but the limit is what keeps that number small.
+**Keep it small.** The poller takes up to the selected maximum (200 by default), newest first. Each queued alert can become one AI run. For a poller-only test, set **Maks per poll** to 10, turn **Worker** off, and leave **Poller** on; alerts will queue without being analyzed. Turning Worker back on processes the queued alerts.
 
 Because the model is blind (see above), a closed alert is a fair test: the analyst's answer is known to you and hidden from the model. The Triage table has a **Falcon** column with the status Falcon gave the alert, and above the table a line says how many **blind** findings agree with the analyst ("3 of 4 agree"). A finding that differs is flagged in its row. Agreement is deliberately coarse: it compares "harmless" with "not harmless" (analyst `closed` + `false_positive` is harmless, `closed` + `true_positive` is not; `suspicious` counts as not harmless; `inconclusive` and alerts without a clear analyst outcome are not counted). Each alert counts once, by its latest blind finding, so pressing **Triage again** does not stack up the figure; the line also says how many blind alerts were left out. A difference is a reason to read the evidence, not proof that the agent is wrong.
 
-Findings made before the protections existed are marked "Not blind". To test an alert again, open its finding and press **Triage again**: it asks for confirmation (one more AI run), queues a new job for that alert, and the new finding is added next to the old one. It is refused while the alert is already waiting or running. The analyst status and resolution stored with the alert are refreshed whenever the poller sees the alert again, so poll once with *Open and closed* and a look-back that covers the alert before comparing.
+Findings made before the protections existed are marked "Not blind". To test an alert again, open its finding and press **Triage again**: it asks for confirmation (one more AI run), queues a new job for that alert, and the new finding is added next to the old one. It is refused while the alert is already waiting or running. The analyst status and resolution stored with the alert are refreshed whenever the poller sees the alert again, so set the poller to include closed alerts and use a look-back that covers the alert before comparing.
 
-Turn the poller back to *Open only* for normal use, otherwise every closed alert in the window costs an AI run.
+Use the default open-only scope for normal use, otherwise every closed alert in the window costs an AI run.

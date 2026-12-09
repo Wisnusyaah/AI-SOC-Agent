@@ -622,13 +622,20 @@ class APIClient {
         }
     }
 
-    /* part: 'poller' or 'worker'; action: 'start' or 'stop'. Resolves to the new service state, or { success: false, error }. */
-    async controlTriage(part, action, body = {}) {
+    async controlTriage(part, action) {
         try {
-            return await this.request(`/api/triage/service/${part}/${action}`, {
-                method: 'POST',
+            return await this.request(`/api/triage/service/${part}/${action}`, { method: 'POST' });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
+    async updateTriageSettings(settings) {
+        try {
+            return await this.request('/api/triage/service/settings', {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
+                body: JSON.stringify(settings),
             });
         } catch (error) {
             return { success: false, error: error.message };

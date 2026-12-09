@@ -1,14 +1,15 @@
 """
 CrowdStrike Falcon implementation of the generic ``EDRClient`` interface.
 
-Read-only by construction: this client has no call that changes anything on Falcon or on an
-endpoint. API client scopes needed: Alerts: Read | Hosts: Read.
+This client does not change endpoints or alert state. NGSIEM searches create and poll a bounded
+query job. API client scopes: Alerts: Read | Hosts: Read | NGSIEM: Read and Write.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from ....api.edr import Detection, DetectionType, Endpoint, Platform, Process
@@ -16,10 +17,12 @@ from ....core.config import SamiConfig
 from ....core.errors import IntegrationError
 from ....core.logging import get_logger
 from .falcon_http import FalconHttpClient
+from .ngsiem_query import MAX_NGSIEM_WINDOW_HOURS, validate_ngsiem_query
 
 logger = get_logger("sami.integrations.falcon.client")
 
 DEFAULT_BASE_URL = "https://api.crowdstrike.com"
+DEFAULT_NGSIEM_REPOSITORY = "base_sensor"
 
 # Which alerts SamiGPT looks at. The Alerts API returns every Falcon product: endpoint (epp),
 # third-party network detections, automated leads, ... Only endpoint alerts have a host and a
@@ -29,10 +32,21 @@ DEFAULT_ALERT_FILTER = "product:'epp'"
 _SAFE_FQL_VALUE = re.compile(r"^[A-Za-z0-9_.:\-]{1,128}$")
 
 _DEVICE_BATCH = 100  # host IDs per request
+_NGSIEM_RESULT_LIMIT = 100
+_NGSIEM_QUERY_TIMEOUT_SECONDS = 45
+_NGSIEM_POLL_INTERVAL_SECONDS = 1
+_SAFE_NGSIEM_REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+_SAFE_NGSIEM_SEARCH_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _relative_duration(when: datetime, now: datetime) -> str:
+    """Encode an absolute UTC timestamp as the duration-from-now format required by queryjobs."""
+    seconds_ago = max(0, int((now - when).total_seconds()))
+    return f"{seconds_ago}s"
 
 
 def _parse_ts(value: Optional[str]) -> Optional[datetime]:
@@ -56,11 +70,17 @@ def _platform(name: Optional[str]) -> Platform:
 
 
 class FalconEDRClient:
-    """EDR client backed by CrowdStrike Falcon. Read-only: it only lists and fetches alerts and hosts."""
+    """Falcon EDR client; it never changes endpoint or alert state."""
 
-    def __init__(self, http_client: FalconHttpClient, alert_filter: str = DEFAULT_ALERT_FILTER) -> None:
+    def __init__(
+        self,
+        http_client: FalconHttpClient,
+        alert_filter: str = DEFAULT_ALERT_FILTER,
+        ngsiem_repository: str = DEFAULT_NGSIEM_REPOSITORY,
+    ) -> None:
         self._http = http_client
         self.alert_filter = alert_filter
+        self.ngsiem_repository = ngsiem_repository
 
     @classmethod
     def from_config(cls, config: SamiConfig) -> "FalconEDRClient":
@@ -69,7 +89,7 @@ class FalconEDRClient:
           edr_type = "falcon" (alias: "crowdstrike")
           base_url = Falcon cloud API URL (default US-1)
           api_key  = Falcon API client ID
-          additional_params = {"client_secret": "..."}
+          additional_params = {"client_secret": "...", "ngsiem_repository": "base_sensor"}
         """
         if not config.edr:
             raise IntegrationError("EDR configuration is not set in SamiConfig")
@@ -90,6 +110,12 @@ class FalconEDRClient:
             ),
             alert_filter=str(
                 (config.edr.additional_params or {}).get("alert_filter", DEFAULT_ALERT_FILTER) or ""
+            ).strip(),
+            ngsiem_repository=str(
+                (config.edr.additional_params or {}).get(
+                    "ngsiem_repository", DEFAULT_NGSIEM_REPOSITORY
+                )
+                or DEFAULT_NGSIEM_REPOSITORY
             ).strip(),
         )
 
@@ -212,3 +238,100 @@ class FalconEDRClient:
         # stable, so alerts with the same time keep Falcon's order.
         detections.sort(key=lambda d: d.created_at, reverse=True)
         return detections
+
+    # -- NGSIEM -------------------------------------------------------------
+    def search_ngsiem(self, query_string: str, start: str, end: str) -> Dict[str, Any]:
+        """Run a bounded CQL query job and return at most 100 telemetry events."""
+        repository = self.ngsiem_repository
+        if not _SAFE_NGSIEM_REPOSITORY.fullmatch(repository):
+            raise IntegrationError("Falcon NGSIEM repository must contain only letters, digits, '.', '_' or '-'")
+        try:
+            query_string = validate_ngsiem_query(query_string)
+        except ValueError as exc:
+            raise IntegrationError(str(exc)) from exc
+
+        try:
+            start_at = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            end_at = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise IntegrationError("Falcon NGSIEM search needs valid ISO-8601 start and end times") from exc
+        if start_at.tzinfo is None:
+            start_at = start_at.replace(tzinfo=timezone.utc)
+        if end_at.tzinfo is None:
+            end_at = end_at.replace(tzinfo=timezone.utc)
+        if end_at <= start_at or end_at - start_at > timedelta(hours=MAX_NGSIEM_WINDOW_HOURS):
+            raise IntegrationError(
+                "Falcon NGSIEM search range must be positive and no longer than 7 days"
+            )
+        now = _now()
+        if start_at >= now:
+            raise IntegrationError("Falcon NGSIEM search start time must be earlier than the current time")
+        end_at = min(end_at, now)
+        if end_at <= start_at:
+            raise IntegrationError("Falcon NGSIEM search range must include a time before now")
+
+        path = f"/humio/api/v1/repositories/{repository}/queryjobs"
+        started = self._http.post(
+            path,
+            json={
+                "queryString": query_string,
+                "start": _relative_duration(start_at, now),
+                "end": _relative_duration(end_at, now),
+                "timeZone": "UTC",
+                "isLive": False,
+                "allowEventSkipping": True,
+            },
+        )
+        search_id = started.get("id")
+        if not isinstance(search_id, str) or not _SAFE_NGSIEM_SEARCH_ID.fullmatch(search_id):
+            raise IntegrationError("Falcon NGSIEM did not return a valid search job ID")
+
+        job_path = f"{path}/{search_id}"
+        deadline = time.monotonic() + _NGSIEM_QUERY_TIMEOUT_SECONDS
+        cancelled = False
+        try:
+            while time.monotonic() < deadline:
+                status = self._http.get(
+                    job_path,
+                    params={"paginationLimit": _NGSIEM_RESULT_LIMIT, "paginationOffset": 0},
+                )
+                if status.get("cancelled"):
+                    cancelled = True
+                    raise IntegrationError("Falcon NGSIEM search was cancelled")
+                if status.get("done"):
+                    events = status.get("events", [])
+                    if not isinstance(events, list):
+                        raise IntegrationError("Falcon NGSIEM returned an invalid events list")
+                    metadata = status.get("metaData")
+                    if not isinstance(metadata, dict):
+                        metadata = {}
+                    return {
+                        "success": True,
+                        "repository": repository,
+                        "search_id": search_id,
+                        "event_count": metadata.get("eventCount", len(events)),
+                        "events": events[:_NGSIEM_RESULT_LIMIT],
+                        "costs": metadata.get("costs") or {},
+                        "warnings": (
+                            status.get("warnings")
+                            or metadata.get("warnings")
+                            or ([metadata["warning"]] if metadata.get("warning") else [])
+                        ),
+                    }
+                time.sleep(_NGSIEM_POLL_INTERVAL_SECONDS)
+        except IntegrationError:
+            if not cancelled:
+                self._stop_ngsiem_search(job_path, search_id)
+            raise
+
+        self._stop_ngsiem_search(job_path, search_id)
+        raise IntegrationError(
+            f"Falcon NGSIEM search {search_id} did not finish within "
+            f"{_NGSIEM_QUERY_TIMEOUT_SECONDS} seconds"
+        )
+
+    def _stop_ngsiem_search(self, job_path: str, search_id: str) -> None:
+        try:
+            self._http.delete(job_path)
+        except IntegrationError as exc:
+            logger.warning("Could not stop Falcon NGSIEM search %s: %s", search_id, exc)

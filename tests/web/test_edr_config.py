@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from src.ai_controller.web.routes import integrations as routes_integrations
 from src.ai_controller.web.server import app
 from src.ai_controller.web.setup_wizard import apply_step
-from src.triage import service as service_module
 
 from tests.web.test_integrations import FALCON, PLACEHOLDER_FALCON, _client
 from src.ai_controller.web.page_loader import render_template
@@ -174,14 +173,6 @@ def test_a_failed_test_explains_the_likely_cause(tmp_path, monkeypatch):
     assert message.startswith("Saved, but the connection test failed")
     assert "45 characters" in message and "Falcon answered" in message and "403" in message
     assert secret not in response.text and GOOD_SECRET not in response.text
-
-
-def test_saving_makes_the_triage_controls_look_again(tmp_path, monkeypatch, ok_test):
-    service = service_module.get_service()
-    service._ready = (0.0, {"poller": {"ok": False, "reason": "Falcon is not configured."}})
-    client = _client(tmp_path, monkeypatch, edr=PLACEHOLDER_FALCON)
-    assert client.put("/api/integrations/edr/config", json=_form()).status_code == 200
-    assert service._ready is None
 
 
 # -- the page ------------------------------------------------------------------------

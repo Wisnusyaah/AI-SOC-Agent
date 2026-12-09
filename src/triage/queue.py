@@ -47,7 +47,7 @@ DEFAULT_MAX_ATTEMPTS = 3
 # Parts of a finding that a run may leave out; stored as they are.
 ASSESSMENT_FIELDS = (
     "assessment", "checks", "extra_findings", "checks_answered", "checks_total", "model_verdict", "verdict_note",
-    "skill", "skill_hash", "intel",
+    "skill", "skill_hash", "intel", "ngsiem",
 )
 DEFAULT_RETRY_BASE = timedelta(seconds=30)
 

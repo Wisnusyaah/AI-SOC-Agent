@@ -3,21 +3,31 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from ....core.logging import get_logger
 from ....detections.store import get_store
 from ....triage.findings import FindingReader
 from ....triage.queue import STATES as JOB_STATES, get_queue
-from ....triage.service import ServiceError, get_service
 from ....triage.verdict import VERDICTS
+from ....triage.worker_control import WorkerControlStore
+from ....triage.worker_status import WorkerStatusStore
 
 logger = get_logger("sami.web.triage")
 
 router = APIRouter(prefix="/api/triage", tags=["triage"])
+
+
+class TriageWorkerSettings(BaseModel):
+    poll_interval_seconds: Literal[30, 60, 120, 300, 900]
+    hours_back: Literal[1, 6, 24, 48, 72, 168, 720, 2160]
+    include_closed: bool
+    max_alerts: Literal[5, 10, 25, 50, 100, 200]
+    concurrency: Literal[1, 2, 3, 4]
+    ngsiem_max_window_hours: Literal[1, 6, 12, 24, 48, 72, 168]
 
 
 async def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -87,56 +97,52 @@ async def get_finding(finding_id: str):
     return {"success": True, "finding": row}
 
 
-# -- start / stop the poller and the worker -----------------------------------
-class PollerStart(BaseModel):
-    interval_seconds: Optional[float] = None
-    hours_back: Optional[int] = None
-    include_closed: bool = False  # also pull alerts an analyst already closed or is working on
-    max_alerts: Optional[int] = None  # most alerts one poll takes (newest first); default 200
-
-
-class WorkerStart(BaseModel):
-    concurrency: Optional[int] = None
-
-
 async def _service_status():
-    service = get_service()
-    ready = await asyncio.to_thread(service.readiness)
-    return {"success": True, **service.status(), "ready": ready}
+    def read():
+        engine = get_queue().engine
+        status = WorkerStatusStore(engine).status()
+        status["controls"] = WorkerControlStore(engine).get()
+        return status
 
-
-async def _control(action):
-    try:
-        await action()
-    except ServiceError as exc:
-        raise HTTPException(status_code=409 if exc.conflict else 400, detail=str(exc)) from exc
-    return await _service_status()
+    return await _call(read)
 
 
 @router.get("/service")
 async def service_status():
-    """State of the poller and the worker started from this console, and whether each could start now."""
+    """Persisted heartbeat and status from the separately deployed triage worker."""
     return await _service_status()
 
 
+@router.put("/service/settings")
+async def update_service_settings(settings: TriageWorkerSettings):
+    controls = await _call(
+        lambda: WorkerControlStore(get_queue().engine).update_settings(settings.model_dump())
+    )
+    return {"success": True, "controls": controls}
+
+
 @router.post("/service/poller/start")
-async def start_poller(body: PollerStart = Body(default_factory=PollerStart)):
-    return await _control(lambda: get_service().start_poller(body.interval_seconds, body.hours_back, body.include_closed, body.max_alerts))
+async def start_poller():
+    controls = await _call(lambda: WorkerControlStore(get_queue().engine).set_enabled("poller", True))
+    return {"success": True, "controls": controls}
 
 
 @router.post("/service/poller/stop")
 async def stop_poller():
-    return await _control(lambda: get_service().stop_poller())
+    controls = await _call(lambda: WorkerControlStore(get_queue().engine).set_enabled("poller", False))
+    return {"success": True, "controls": controls}
 
 
 @router.post("/service/worker/start")
-async def start_worker(body: WorkerStart = Body(default_factory=WorkerStart)):
-    return await _control(lambda: get_service().start_worker(body.concurrency))
+async def start_worker():
+    controls = await _call(lambda: WorkerControlStore(get_queue().engine).set_enabled("worker", True))
+    return {"success": True, "controls": controls}
 
 
 @router.post("/service/worker/stop")
 async def stop_worker():
-    return await _control(lambda: get_service().stop_worker())
+    controls = await _call(lambda: WorkerControlStore(get_queue().engine).set_enabled("worker", False))
+    return {"success": True, "controls": controls}
 
 
 _NOT_NOW = {

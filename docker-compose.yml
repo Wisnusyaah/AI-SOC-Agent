@@ -1,4 +1,4 @@
-# SamiGPT stack: app + PostgreSQL + 9Router (LLM gateway) + n8n (webhook workflows).
+# SamiGPT stack: API + separate triage worker + PostgreSQL + 9Router + n8n.
 #
 #   cp .env.example .env      # then fill in the passwords
 #   docker compose up -d --build
@@ -27,14 +27,28 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate:
+    # Apply schema changes once before either long-running application process starts.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-samigpt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samigpt}
+    command: ["python", "-c", "from src.db.migrate import upgrade; upgrade()"]
+
   samigpt:
+    # API / presentation process. It does not execute triage jobs.
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       SAMIGPT_CONFIG_FILE: /var/lib/samigpt/config.json
       # The detection store (ingested Falcon detections, dedupe, triage queue). Tables are
@@ -49,6 +63,28 @@ services:
       - samigpt_data:/app/data              # sessions, cost ledger, audit log
       - samigpt_logs:/app/logs
       - samigpt_agent:/app/agent            # soul, skills and their history, edited on the Agent page
+
+  triage-worker:
+    # Always-on process: Falcon polling, queue execution and periodic reconciliation.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      SAMIGPT_CONFIG_FILE: /var/lib/samigpt/config.json
+      DATABASE_URL: postgresql://${POSTGRES_USER:-samigpt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samigpt}
+      SAMIGPT_WORKER_CONCURRENCY: ${SAMIGPT_WORKER_CONCURRENCY:-2}
+      SAMIGPT_POLL_INTERVAL_SECONDS: ${SAMIGPT_POLL_INTERVAL_SECONDS:-120}
+      SAMIGPT_RECONCILE_INTERVAL_SECONDS: ${SAMIGPT_RECONCILE_INTERVAL_SECONDS:-30}
+    volumes:
+      - samigpt_state:/var/lib/samigpt
+      - samigpt_data:/app/data
+      - samigpt_logs:/app/logs
+      - samigpt_agent:/app/agent
+    command: ["python", "-m", "src.triage.worker", "--wait-for-config"]
 
   9router:
     image: decolua/9router:latest

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 import shutil
 from pathlib import Path
@@ -143,6 +144,29 @@ class InnerClient:
         return result if isinstance(result, str) else json.dumps(result)
 
 
+class NgsiemInnerClient(InnerClient):
+    def __init__(self, search_result=None):
+        super().__init__()
+        self.search_result = search_result or {
+            "success": True,
+            "search_id": "job-123",
+            "event_count": 1,
+            "events": [{"aid": "dev-001", "CommandLine": "powershell.exe -enc AAAA"}],
+            "costs": {"staticCost": 1.5},
+            "warnings": [],
+        }
+        self.search_arguments = None
+
+    async def list_tools(self):
+        return [{"name": n} for n in sorted(TRIAGE_TOOLS | {"search_ngsiem"})]
+
+    async def call_tool(self, name, arguments=None):
+        if name == "search_ngsiem":
+            self.search_arguments = arguments
+            return json.dumps(self.search_result)
+        return await super().call_tool(name, arguments)
+
+
 @pytest.mark.asyncio
 async def test_the_prompt_has_no_email_addresses():
     provider = FakeProvider(ok(answer()))
@@ -284,6 +308,148 @@ async def test_the_tool_limit_is_passed_and_no_temperature():
     await TriageRunner(provider, mcp_client=InnerClient(), tool_result_chars=8000).run(DETECTION)
     assert provider.calls[0]["tool_result_chars"] == 20000
     assert "temperature" not in provider.calls[0]
+
+
+@pytest.mark.asyncio
+async def test_ngsiem_is_searched_before_the_model_and_saved_as_untrusted_evidence():
+    inner = NgsiemInnerClient()
+    provider = ToolListingProvider(
+        ok('{"query":"event_simpleName=\\"ProcessRollup2\\"","window_hours":24}'),
+        ok(answer()),
+        inner=inner,
+    )
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert inner.search_arguments == {
+        "query_string": 'aid="dev-001" AND event_simpleName="ProcessRollup2" | head(100)',
+        "start": "2026-11-18T14:14:09Z",
+        "end": "2026-11-19T14:14:09Z",
+    }
+    assert provider.calls[0]["mcp_client"] is None
+    assert "Backend-validated endpoint ID" in provider.calls[0]["prompt"]
+    assert "<ngsiem_data>" in provider.calls[1]["prompt"]
+    assert "powershell.exe -enc AAAA" in provider.calls[1]["prompt"]
+    assert "search_ngsiem" not in provider.offered
+    assert outcome.ngsiem["status"] == "complete"
+    assert outcome.ngsiem["event_count"] == 1
+    assert outcome.finding()["ngsiem"]["costs"] == {"staticCost": 1.5}
+    assert any(trace["name"] == "search_ngsiem" for trace in outcome.tool_trace)
+    assert outcome.usage["total_tokens"] == 200
+    assert "ngsiem_query_planner" in outcome.usage
+
+
+@pytest.mark.asyncio
+async def test_ngsiem_plan_without_filters_searches_only_the_endpoint():
+    inner = NgsiemInnerClient()
+    provider = FakeProvider(ok('{"query":"","window_hours":24}'), ok(answer()))
+
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert inner.search_arguments["query_string"] == 'aid="dev-001" | head(100)'
+    assert outcome.ngsiem["status"] == "complete"
+
+
+@pytest.mark.asyncio
+async def test_llm_selected_seven_day_window_is_used_for_ngsiem_search(monkeypatch):
+    from src.triage import runner as runner_module
+    from src.triage.ngsiem import build_ngsiem_window as real_build_ngsiem_window
+
+    fixed_now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+    def build_window(created_at, now=None, window_hours=24, max_window_hours=168):
+        return real_build_ngsiem_window(
+            created_at,
+            now=fixed_now,
+            window_hours=window_hours,
+            max_window_hours=max_window_hours,
+        )
+
+    monkeypatch.setattr(runner_module, "build_ngsiem_window", build_window)
+    inner = NgsiemInnerClient()
+    provider = FakeProvider(
+        ok('{"query":"aid=\\"dev-001\\"","window_hours":168}'),
+        ok(answer()),
+    )
+
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert inner.search_arguments == {
+        "query_string": 'aid="dev-001" | head(100)',
+        "start": "2026-11-15T14:14:09Z",
+        "end": "2026-11-22T14:14:09Z",
+    }
+    assert outcome.ngsiem["window_hours"] == 168
+
+
+@pytest.mark.asyncio
+async def test_ngsiem_permission_errors_are_recorded_without_aborting_triage():
+    inner = NgsiemInnerClient({"code": -32603, "message": "NGSIEM scope missing"})
+    provider = FakeProvider(ok('{"query":"aid=\\"dev-001\\"","window_hours":24}'), ok(answer()))
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert outcome.verdict.verdict == "suspicious"
+    assert outcome.finding()["ngsiem"]["status"] == "error"
+    assert "NGSIEM scope missing" in provider.calls[1]["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_llm_cql_is_sent_back_for_one_repair_before_search():
+    inner = NgsiemInnerClient()
+    provider = FakeProvider(
+        ok('{"query":"event_simpleName=\\"ProcessRollup2\\" OR FileName=\\"powershell.exe\\"","window_hours":24}'),
+        ok('{"query":"event_simpleName=\\"ProcessRollup2\\"","window_hours":24}'),
+        ok(answer()),
+    )
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert inner.search_arguments["query_string"] == (
+        'aid="dev-001" AND event_simpleName="ProcessRollup2" | head(100)'
+    )
+    assert "AND-connected field equality filters" in provider.calls[1]["prompt"]
+    assert "<previous_plan>" in provider.calls[1]["prompt"]
+    assert provider.calls[1]["mcp_client"] is None
+    assert outcome.ngsiem["query_repair_attempts"] == 1
+    assert outcome.usage["total_tokens"] == 300
+    assert outcome.verdict.verdict == "suspicious"
+
+
+@pytest.mark.asyncio
+async def test_invalid_plan_after_one_repair_is_rejected_without_search():
+    inner = NgsiemInnerClient()
+    provider = FakeProvider(
+        ok('{"query":"aid=\\"dev-001\\"","window_hours":1680}'),
+        ok('{"query":"aid=\\"dev-001\\"","window_hours":1680}'),
+        ok(answer()),
+    )
+    outcome = await TriageRunner(provider, mcp_client=inner).run(DETECTION)
+
+    assert inner.search_arguments is None
+    assert outcome.ngsiem["status"] == "error"
+    assert outcome.ngsiem["query_repair_attempts"] == 1
+    assert "window_hours must be an integer from 1 to 168" in outcome.ngsiem["error"]
+    assert "window_hours must be an integer from 1 to 168" in provider.calls[1]["prompt"]
+    assert outcome.verdict.verdict == "suspicious"
+
+
+@pytest.mark.asyncio
+async def test_triage_runner_enforces_the_configured_ngsiem_maximum():
+    inner = NgsiemInnerClient()
+    provider = FakeProvider(
+        ok('{"query":"aid=\\"dev-001\\"","window_hours":48}'),
+        ok('{"query":"aid=\\"dev-001\\"","window_hours":48}'),
+        ok(answer()),
+    )
+    outcome = await TriageRunner(
+        provider,
+        mcp_client=inner,
+        ngsiem_max_window_hours=24,
+    ).run(DETECTION)
+
+    assert inner.search_arguments is None
+    assert outcome.ngsiem["status"] == "error"
+    assert outcome.ngsiem["query_repair_attempts"] == 1
+    assert "window_hours must be an integer from 1 to 24" in outcome.ngsiem["error"]
+    assert "allowed range is 1 to 24 hours" in provider.calls[0]["prompt"]
 
 
 @pytest.mark.asyncio

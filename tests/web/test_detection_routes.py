@@ -18,6 +18,8 @@ FINDING = {
 
 INTEL = [{"sha256": "ab" * 32, "role": "process bundle.exe",
           "results": [{"source": "VirusTotal", "status": "found", "summary": "3 malicious, 0 suspicious of 70 engines"}]}]
+NGSIEM = {"status": "complete", "query": 'aid="dev-001" | head(100)', "event_count": 1,
+          "events": [{"aid": "dev-001", "CommandLine": "powershell.exe"}]}
 
 
 def _seed(**finding):
@@ -104,6 +106,12 @@ def test_a_finding_without_a_lookup_has_no_intel(tmp_path):
     client = _client(tmp_path)
     _seed()
     assert client.get("/api/detections/cid:ind:aid:1001").json()["detection"]["finding"]["intel"] is None
+
+
+def test_the_detail_finding_carries_the_ngsiem_search_and_events(tmp_path):
+    client = _client(tmp_path)
+    _seed(ngsiem=NGSIEM)
+    assert client.get("/api/detections/cid:ind:aid:1001").json()["detection"]["finding"]["ngsiem"] == NGSIEM
 
 
 def test_alerts_per_day_is_not_mistaken_for_a_detection_id(tmp_path):

@@ -46,6 +46,7 @@ def test_removed_features_are_gone_from_the_shell():
 def test_sidebar_has_the_v2_entries():
     html = render_template("index.html")
     side = html[html.index('<aside class="sidebar">'): html.index("</aside>")]
+    assert 'class="sidebar-brand"' in side
     assert re.findall(r'id="(nav-[a-z]+)"', side) == [
         "nav-home", "nav-detection", "nav-triage", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
     tabs = html[html.index('id="settings-tabs"'):]
