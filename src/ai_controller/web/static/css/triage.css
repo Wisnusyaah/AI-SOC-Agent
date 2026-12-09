@@ -476,12 +476,16 @@
 
 .triage-list {
     min-width: 0;
+    max-height: 420px;
     padding: 0 18px;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .triage-list .page-table-wrap {
     margin: 0;
     border: 0;
+    overflow: visible;
 }
 
 .triage-list .page-table {

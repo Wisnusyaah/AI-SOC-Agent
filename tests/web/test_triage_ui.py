@@ -76,6 +76,21 @@ def test_pipeline_summary_precedes_responsive_controls_and_worker_switches_are_a
     assert "@media (max-width: 760px)" in TRIAGE_CSS
 
 
+def test_queue_and_failures_list_scrolls_both_directions_inside_its_panel():
+    queue_styles = TRIAGE_CSS[
+        TRIAGE_CSS.index(".triage-list {"):
+        TRIAGE_CSS.index(".triage-list .page-table {")
+    ]
+    assert "max-height: 420px;" in queue_styles
+    assert "overflow: auto;" in queue_styles
+    assert "overscroll-behavior: contain;" in queue_styles
+    wrapper_styles = TRIAGE_CSS[
+        TRIAGE_CSS.index(".triage-list .page-table-wrap {"):
+        TRIAGE_CSS.index(".triage-list .page-table {")
+    ]
+    assert "overflow: visible;" in wrapper_styles
+
+
 def test_colours_come_from_theme_tokens():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", TRIAGE_CSS), "use var(--color-*) so every theme works"
 
