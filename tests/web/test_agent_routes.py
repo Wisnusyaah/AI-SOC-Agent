@@ -52,7 +52,7 @@ def test_every_agent_route_needs_a_login(folder, method, path):
 def test_overview_lists_the_files(client):
     body = client.get("/api/agent").json()
     assert body["success"] is True and body["soul"]["text"]
-    assert [s["name"] for s in body["skills"]] == ["dlp-removal", "custom-ioa", "default"]
+    assert [s["name"] for s in body["skills"]] == ["dlp-removal", "ml-file", "custom-ioa", "default"]
     assert body["deleted"] == [] and "tactic" in body["match_fields"]
 
 
@@ -91,7 +91,7 @@ def test_bad_input_is_400_stale_409_unknown_404_and_nothing_changes(client, fold
     assert stale.status_code == 409 and stale.json()["detail"] == "File sudah berubah, muat ulang."
     assert client.put("/api/agent/skills/tidak-ada", json={**BODY, "digest": "x"}).status_code == 404
     assert client.get("/api/agent/skills/tidak-ada/prompt").status_code == 404
-    assert path.read_bytes() == before and not list((folder / "skills").glob("20-*"))
+    assert path.read_bytes() == before and not (folder / "skills" / "20-ransomware.md").exists()
 
 
 @pytest.mark.parametrize("name", ["%2E%2E", "..%2F..%2Fconfig", "A", "a.md"])  # a bare ".." is removed by the client itself

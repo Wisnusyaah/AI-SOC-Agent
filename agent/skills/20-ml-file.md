@@ -1,0 +1,20 @@
+---
+name: ml-file
+match:
+  tactic: "Machine Learning"
+---
+Alert dari machine learning Falcon (sensor atau cloud): sebuah file dinilai mirip malware, misalnya karena entropi tinggi, packing, atau kemiripan dengan malware yang dikenal. Alert ini tidak punya proses, command line, atau proses induk. Datanya adalah file (path di ioc_description atau quarantined_files), hash, confidence (makin kecil makin lemah, 10 adalah yang terendah) dan tindakan Falcon. Proses dan user yang menulis atau memuat file hanya terlihat di <ngsiem_data>.
+
+Pertanyaannya adalah apakah file ini berbahaya, bukan apakah aktivitasnya diizinkan. Path saja tidak cukup, karena malware bisa ditaruh di folder mana pun. Yang membedakan adalah asal file: proses yang menulisnya.
+
+- false_positive: file ditulis oleh tool build atau installer (misalnya rsync, lipo, codesign, ld, clang, xcodebuild, swift, pip, npm) ke folder hasil build-nya (misalnya Build/Products/Debug-iphoneos milik Xcode), confidence rendah, dan tidak ada tanda berbahaya.
+- true_positive: threat intel menemukan hash sebagai malware, atau file datang dari luar (browser, curl, lampiran email) lalu dijalankan, atau ada perilaku berbahaya setelahnya.
+- suspicious: asal file tidak diketahui, atau file datang dari luar tanpa tanda berbahaya.
+
+## Checks
+- [wajib] file: File apa yang dideteksi, di path mana, dan apa hash-nya?
+- [wajib] asal: Proses dan user apa yang menulis atau memuat file ini?
+- [wajib] tindakan_falcon: Berapa confidence ML-nya, dan apa yang dilakukan Falcon (karantina atau hanya deteksi)?
+- perilaku: Apakah file sempat dijalankan, membuka koneksi, atau memunculkan proses lain?
+- reputasi: Apa kata threat intel atau prevalence tentang hash file ini?
+- terkait: Adakah alert lain di host ini dengan hash yang sama atau di sekitar waktu yang sama?

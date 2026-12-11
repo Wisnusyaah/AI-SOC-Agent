@@ -83,11 +83,11 @@ The MCP server runs inside the app (`http(s)://<host>:8082`, bearer token from t
 
 ```bash
 docker compose up -d --build        # starts the API and always-on triage-worker separately
-python -m src.triage.worker          # local alternative: run beside python app.py
+python app.py                        # local: starts the web UI and the triage worker together
 python -m src.triage.worker --once   # one poll, reconcile and drain the queue, then exit
 ```
 
-The Triage page reports worker heartbeats and lets an admin control Falcon polling and job processing, including interval, alert scope, look-back, poll limit and concurrency. The separate worker service must still be running under Docker or another process supervisor; the API does not spawn operating-system processes. The API and worker share PostgreSQL in Compose. Several workers can share that database; job leases prevent duplicate claims and a PostgreSQL advisory lock elects one Falcon poller. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, queue and stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
+The Triage page reports worker heartbeats and lets an admin control Falcon polling and job processing, including interval, alert scope, look-back, poll limit and concurrency. Locally, `python app.py` starts the worker as a child process, restarts it if it exits and stops it on Ctrl+C (`--no-worker` or `SAMIGPT_START_WORKER=0` to leave it out). In Docker the `triage-worker` service runs it and the web container sets `SAMIGPT_START_WORKER=0`. The API and worker share PostgreSQL in Compose. Several workers can share that database; job leases prevent duplicate claims and a PostgreSQL advisory lock elects one Falcon poller. Results are on the **Detection** page, at `GET /api/detections`, and in the `findings` table. The poller, queue and stored detections are described in [docs/guides/detection-store.md](docs/guides/detection-store.md).
 
 Production Compose uses PostgreSQL. For local development and tests, set `DATABASE_URL` to PostgreSQL or leave it unset to use SQLite at `data/ai_controller/samigpt.db`.
 

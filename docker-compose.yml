@@ -54,6 +54,7 @@ services:
       # The detection store (ingested Falcon detections, dedupe, triage queue). Tables are
       # created and upgraded automatically on start.
       DATABASE_URL: postgresql://${POSTGRES_USER:-samigpt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samigpt}
+      SAMIGPT_START_WORKER: "0"             # the triage-worker service below runs the worker
     ports:
       - "${SAMIGPT_UI_PORT:-8081}:8081"     # web UI (HTTPS, self-signed certificate)
       - "${SAMIGPT_MCP_PORT:-8082}:8082"    # MCP listener

@@ -19,7 +19,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Mapping, Optional
 
 
 def _ensure_project_root() -> Path:
@@ -82,11 +82,23 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Do not auto-start the HTTPS MCP server (it can still be started from the UI)",
     )
     parser.add_argument(
+        "--no-worker",
+        action="store_true",
+        help="Do not start the triage worker (Falcon poller and job runner) next to the web UI",
+    )
+    parser.add_argument(
         "--web",
         action="store_true",
         help=argparse.SUPPRESS,
     )
     return parser.parse_args(argv)
+
+
+def worker_wanted(args: argparse.Namespace, environ: Mapping[str, str]) -> bool:
+    """Start the triage worker as a child process, unless --no-worker or SAMIGPT_START_WORKER=0 (Docker runs its own)."""
+    if args.no_worker:
+        return False
+    return environ.get("SAMIGPT_START_WORKER", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -96,7 +108,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     from src.core.config_storage import get_section, load_config_from_file, update_raw_section
     from src.core.logging import configure_logging
-    from src.core.tls import uvicorn_ssl_kwargs
     from src.ai_controller.web.auth import load_web_auth_config, setup_required
 
     config = load_config_from_file()
@@ -133,7 +144,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         mcp_cfg["api_token"] = _secrets.token_urlsafe(32)
         update_raw_section("mcp", mcp_cfg)
 
-    import uvicorn
     print(f"Starting SamiGPT web interface on https://{web_host}:{web_port}")
     if starting_setup:
         print(f"No console password yet. Open https://{web_host}:{web_port}/setup")
@@ -146,7 +156,28 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     if args.debug:
         print("Debug mode: auto-reloading when Python files under src/ change")
+    worker = None
+    if worker_wanted(args, os.environ):
+        from src.triage.worker_process import WorkerProcess
+
+        print("Starting the triage worker (Falcon poller and job runner); switch each on or off on the Triage page")
+        worker = WorkerProcess()
+        worker.start()
+    else:
+        print("Triage worker not started here: run python -m src.triage.worker to poll Falcon and triage alerts")
     print("Press Ctrl+C to stop")
+    try:
+        _run_web(args, root, web_host, web_port)
+    finally:
+        if worker is not None:
+            print("Stopping the triage worker")
+            worker.stop()
+    return 0
+
+
+def _run_web(args: argparse.Namespace, root: Path, web_host: str, web_port: int) -> None:
+    import uvicorn
+    from src.core.tls import uvicorn_ssl_kwargs
 
     run_kwargs = {
         "host": web_host,
@@ -167,7 +198,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         from src.ai_controller.web.server import create_app
 
         uvicorn.run(create_app(), **run_kwargs)
-    return 0
 
 
 if __name__ == "__main__":

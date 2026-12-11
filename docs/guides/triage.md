@@ -15,7 +15,7 @@ Analyst → HTTPS API / Web UI → PostgreSQL ← triage-worker
                                       └──────────┴─ job runner → AI / read-only MCP tools
 ```
 
-In Docker Compose, `samigpt` is the API service and `triage-worker` is the always-on worker service. The Triage page can enable or disable polling and job processing independently; those desired states are stored in the shared database and applied by the worker. The worker process/container itself must still be managed by Docker or another process supervisor. For a local run, start `python -m src.triage.worker` in a separate terminal next to `python app.py`.
+In Docker Compose, `samigpt` is the API service and `triage-worker` is the always-on worker service. The Triage page can enable or disable polling and job processing independently; those desired states are stored in the shared database and applied by the worker. In Docker the web container sets `SAMIGPT_START_WORKER=0` and the `triage-worker` service runs the worker. For a local run, `python app.py` starts the worker as a child process, starts it again if it exits and stops it with the app; `python app.py --no-worker` leaves it out, for example to run it in its own terminal with other options.
 
 The worker continuously polls Falcon and executes jobs. A PostgreSQL advisory lock ensures only one worker polls Falcon at a time; job leases prevent duplicate claims. Every 30 seconds the reconciliation scheduler re-enqueues detections still marked `new` and expires jobs whose final lease elapsed, even if a Falcon poll failed. The worker's heartbeat and latest poll/job status are persisted in `worker_heartbeats` for the API and UI to read. Every AI tool allow/deny decision is also recorded in `tool_permission_audits`, without storing tool arguments.
 
@@ -59,6 +59,7 @@ agent/
   soul.md                    persona and writing style
   skills/
     10-dlp-removal.md        rules about DLP agents being removed or stopped
+    20-ml-file.md            Falcon machine-learning file detections (tactic "Machine Learning")
     50-custom-ioa.md         your own Custom IOA rules
     default.md               everything else
 ```
@@ -175,7 +176,7 @@ The worker reads the AI settings again for every job, so a provider or model cha
 
 **Triage page:**
 
-- The poller and worker cards show the latest status reported by the external worker. Admins can enable or disable each component; a disabled worker stops claiming new jobs and lets active jobs finish, leaving remaining jobs queued. The selects auto-save poll interval, alert scope, maximum alerts per poll, look-back window, and worker concurrency. Changes are persisted and applied by the worker without restarting it. If the worker service itself is offline, start it with Docker or the deployment's process supervisor.
+- The poller and worker cards show the latest status reported by the external worker. Admins can enable or disable each component; a disabled worker stops claiming new jobs and lets active jobs finish, leaving remaining jobs queued. The selects auto-save poll interval, alert scope, maximum alerts per poll, look-back window, and worker concurrency. Changes are persisted and applied by the worker without restarting it. If the worker process is not running, restart `python app.py` (or the `triage-worker` service in Docker).
 - The strip follows an alert through the pipeline: detections stored, queued, running, findings, failed.
 - **Queue and failures** lists jobs that are waiting, running or failed, with the last error.
 

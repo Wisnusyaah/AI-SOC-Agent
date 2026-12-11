@@ -101,7 +101,7 @@ def test_create_writes_the_numbered_file_the_worker_selects(files, folder):
 
 def test_the_overview_lists_the_shipped_files_in_the_loaders_order(files):
     data = files.overview()
-    assert [s["name"] for s in data["skills"]] == ["dlp-removal", "custom-ioa", "default"]
+    assert [s["name"] for s in data["skills"]] == ["dlp-removal", "ml-file", "custom-ioa", "default"]
     assert data["skills"][-1]["default"] is True and data["skills"][-1]["order"] is None
     assert data["soul"]["text"] and data["soul"]["error"] is None and "rule_group_name" in data["match_fields"]
 
@@ -231,7 +231,7 @@ def test_a_hand_broken_file_is_listed_with_its_error_and_others_still_save(files
     with pytest.raises(AgentFileError, match="rusak"):
         files.update_skill("rusak", draft(name="rusak", order=30), broken["digest"])
     files.delete_skill("rusak", broken["digest"])
-    assert [s["name"] for s in files.overview()["skills"]] == ["dlp-removal", "custom-ioa", "default"]
+    assert [s["name"] for s in files.overview()["skills"]] == ["dlp-removal", "ml-file", "custom-ioa", "default"]
 
 
 def test_a_failed_write_leaves_the_old_file(files, folder, monkeypatch):

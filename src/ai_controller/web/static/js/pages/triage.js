@@ -190,7 +190,7 @@ class TriageManager {
             if (state === 'stopped' && service && service.controls && !service.controls.worker_enabled) {
                 return 'Worker dimatikan dari kontrol Triage; job baru tetap mengantre.';
             }
-            if (state === 'stopped') return 'Worker service tidak aktif. Kelola melalui supervisor deployment.';
+            if (state === 'stopped') return 'Proses worker tidak berjalan. Jalankan ulang python app.py (atau service triage-worker di Docker).';
             const now = (data.running || []).length;
             if (state === 'stopping') return `Menyelesaikan ${now} alert yang berjalan sebelum berhenti. ${counts}`;
             return now ? `Memproses ${now} alert. ${counts}` : `Idle, tidak ada alert dalam antrean. ${counts}`;

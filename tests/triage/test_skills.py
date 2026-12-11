@@ -108,7 +108,9 @@ def test_the_shipped_files_load_and_route_real_alert_fields():
     assert route({"name": "MacCustomTemplateCriticalPattern", "rule_group_name": "Example DLP Rule Group"}) == "dlp-removal"
     assert route({"name": "MacCustomTemplateInformationalPattern", "rule_group_name": "Example Group"}) == "custom-ioa"
     assert route({"name": "VolumeShadowSnapshotDeleted"}) == "default"
+    assert route({"name": "MLSensorFPMLowest", "tactic": "Machine Learning", "technique": "Sensor-based ML"}) == "ml-file"
     mandatory = {s.name: [c.id for c in s.checks if c.mandatory] for s in skills}
+    assert mandatory["ml-file"] == ["file", "asal", "tindakan_falcon"]
     assert mandatory["dlp-removal"] == ["aktor", "aksi", "izin"]
     assert mandatory["custom-ioa"] == ["rule", "tindakan_falcon", "keabsahan"]
     assert mandatory["default"] == ["aktor", "aksi", "izin"]
