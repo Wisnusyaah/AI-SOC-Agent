@@ -106,6 +106,7 @@ def test_the_page_shows_the_stored_intel_as_text_only():
 def test_the_page_shows_stored_ngsiem_searches_as_text_only():
     assert "finding.ngsiem" in DETECTIONS_JS and "NGSIEM" in DETECTIONS_JS
     assert "CQL proposed by the triage LLM and validated by the backend" in DETECTIONS_JS
+    assert "retried with endpoint-only scope" in DETECTIONS_JS
     assert "JSON.stringify(event, null, 2)" in DETECTIONS_JS
     assert "textContent" in DETECTIONS_JS
 

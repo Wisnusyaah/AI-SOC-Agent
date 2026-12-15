@@ -322,7 +322,12 @@ class DetectionDetail {
         }
 
         host.append(this.node('p', 'page-note', `Search status: ${search.status || 'unknown'}`));
-        if (search.query_source === 'llm' && search.query) {
+        if (search.query_fallback) {
+            const fallbackNote = search.query_fallback_status === 'complete'
+                ? 'The filtered query returned no events; NGSIEM was retried with endpoint-only scope.'
+                : 'The filtered query returned no events; an endpoint-only retry was attempted.';
+            host.append(this.node('p', 'page-note', fallbackNote));
+        } else if (search.query_source === 'llm' && search.query) {
             host.append(this.node('p', 'page-note', 'CQL proposed by the triage LLM and validated by the backend.'));
         }
         if (search.error) host.append(this.node('p', 'page-status is-error', search.error));

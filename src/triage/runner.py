@@ -151,6 +151,25 @@ def _merge_usage_counts(main: Dict[str, Any], additional: Dict[str, Any]) -> Dic
     return combined
 
 
+def _merge_ngsiem_costs(primary: Any, fallback: Any) -> Dict[str, Any]:
+    """Sum numeric cost fields from two searches while retaining other metadata."""
+    combined = dict(primary) if isinstance(primary, dict) else {}
+    if not isinstance(fallback, dict):
+        return combined
+    for key, value in fallback.items():
+        previous = combined.get(key)
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and isinstance(previous, (int, float))
+            and not isinstance(previous, bool)
+        ):
+            combined[key] = previous + value
+        elif key not in combined:
+            combined[key] = value
+    return combined
+
+
 class TriageRunner:
     def __init__(
         self,
@@ -209,24 +228,24 @@ class TriageRunner:
         detail_text: str,
         host_text: str,
         redactor: Redactor,
-    ) -> Tuple[Optional[Dict[str, Any]], str, Optional[Dict[str, Any]], Dict[str, Any]]:
+    ) -> Tuple[Optional[Dict[str, Any]], str, List[Dict[str, Any]], Dict[str, Any]]:
         """Ask the model for bounded CQL, then let the backend validate and execute it."""
         if self.mcp_client is None:
-            return None, "", None, {}
+            return None, "", [], {}
         try:
             tools = await self.mcp_client.list_tools()
         except Exception as exc:
             logger.warning("Could not list MCP tools for NGSIEM triage search: %s", exc)
             unavailable = {"status": "error", "error": str(exc)[:300]}
             text = json.dumps(redactor.tool_result(unavailable), ensure_ascii=False)
-            return unavailable, text, None, {}
+            return unavailable, text, [], {}
         if not any(tool.get("name") == "search_ngsiem" for tool in tools):
             unavailable = {
                 "status": "unavailable",
                 "error": "The configured MCP server does not expose the NGSIEM search tool",
             }
             text = json.dumps(redactor.tool_result(unavailable), ensure_ascii=False)
-            return unavailable, text, None, {}
+            return unavailable, text, [], {}
 
         base: Dict[str, Any] = {"status": "skipped"}
         try:
@@ -238,7 +257,7 @@ class TriageRunner:
             validate_ngsiem_query(f'aid="{endpoint_id}"', expected_endpoint_id=endpoint_id)
         except ValueError as exc:
             base["reason"] = str(exc)
-            return base, json.dumps(base, ensure_ascii=False), None, {}
+            return base, json.dumps(base, ensure_ascii=False), [], {}
 
         planner_prompt = build_ngsiem_query_prompt(
             endpoint_id,
@@ -256,22 +275,19 @@ class TriageRunner:
             logger.warning("NGSIEM query planning failed for detection %s: %s", detection.get("id"), exc)
             failed = {**base, "status": "error", "error": f"LLM query planning failed: {str(exc)[:300]}"}
             text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, None, {}
+            return failed, text, [], {}
         planner_usage = dict(plan.usage or {})
         if not plan.success:
             error = plan.error or "LLM query planner returned an unsuccessful response"
             logger.warning("NGSIEM query planning failed for detection %s: %s", detection.get("id"), error)
             failed = {**base, "status": "error", "error": str(error)[:300]}
             text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, None, planner_usage
+            return failed, text, [], planner_usage
         proposed_plan_text = redactor.text(plan.text or "")
         repair_attempts = 0
         while True:
             try:
-                proposed_query, window_hours = parse_ngsiem_query_plan(
-                    proposed_plan_text,
-                    max_window_hours=self.ngsiem_max_window_hours,
-                )
+                proposed_query = parse_ngsiem_query_plan(proposed_plan_text)
                 query = validate_ngsiem_query(proposed_query, expected_endpoint_id=endpoint_id)
                 break
             except ValueError as exc:
@@ -289,7 +305,7 @@ class TriageRunner:
                         "query_repair_attempts": repair_attempts,
                     }
                     text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-                    return failed, text, None, planner_usage
+                    return failed, text, [], planner_usage
 
                 repair_attempts += 1
                 repair_prompt = build_ngsiem_query_repair_prompt(
@@ -315,7 +331,7 @@ class TriageRunner:
                         "query_repair_attempts": repair_attempts,
                     }
                     text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-                    return failed, text, None, planner_usage
+                    return failed, text, [], planner_usage
 
                 planner_usage = _merge_usage_counts(planner_usage, dict(repair.usage or {}))
                 if not repair.success:
@@ -332,7 +348,7 @@ class TriageRunner:
                         "query_repair_attempts": repair_attempts,
                     }
                     text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-                    return failed, text, None, planner_usage
+                    return failed, text, [], planner_usage
                 proposed_plan_text = redactor.text(repair.text or "")
 
         if repair_attempts:
@@ -340,41 +356,142 @@ class TriageRunner:
         try:
             start, end = build_ngsiem_window(
                 detection.get("created_at"),
-                window_hours=window_hours,
+                window_hours=self.ngsiem_max_window_hours,
                 max_window_hours=self.ngsiem_max_window_hours,
             )
         except ValueError as exc:
             base["reason"] = str(exc)
-            return base, json.dumps(base, ensure_ascii=False), None, planner_usage
+            return base, json.dumps(base, ensure_ascii=False), [], planner_usage
 
         base["query_source"] = "llm"
         arguments = {"query_string": query, "start": start, "end": end}
-        base.update({"query": query, "start": start, "end": end, "window_hours": window_hours})
-        trace = {"kind": "tool", "name": "search_ngsiem", "arguments": arguments, "phase": "backend_execute"}
-        try:
-            raw = await self.mcp_client.call_tool("search_ngsiem", arguments)
-        except Exception as exc:
-            logger.warning("Falcon NGSIEM search failed for detection %s: %s", detection.get("id"), exc)
-            failed = {**base, "status": "error", "error": str(exc)[:300]}
-            text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, trace, planner_usage
+        base.update({
+            "query": query,
+            "start": start,
+            "end": end,
+            "window_hours": self.ngsiem_max_window_hours,
+        })
+        traces: List[Dict[str, Any]] = []
 
-        try:
-            result = json.loads(raw)
-        except (TypeError, ValueError):
-            result = {"error": str(raw)[:300]}
-        if not isinstance(result, dict) or result.get("success") is not True:
-            error = result.get("message") or result.get("error") if isinstance(result, dict) else str(result)
-            logger.warning("Falcon NGSIEM search failed for detection %s: %s", detection.get("id"), error)
-            failed = {**base, "status": "error", "error": str(error or "Invalid NGSIEM response")[:300]}
-            text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, trace, planner_usage
+        async def execute_search(
+            search_query: str, phase: str
+        ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+            search_arguments = {"query_string": search_query, "start": start, "end": end}
+            traces.append({
+                "kind": "tool",
+                "name": "search_ngsiem",
+                "arguments": search_arguments,
+                "phase": phase,
+            })
+            try:
+                raw_result = await self.mcp_client.call_tool("search_ngsiem", search_arguments)
+            except Exception as exc:
+                logger.warning(
+                    "Falcon NGSIEM search failed for detection %s (%s): %s",
+                    detection.get("id"),
+                    phase,
+                    exc,
+                )
+                return None, str(exc)[:300] or "Falcon NGSIEM search failed"
 
-        events = result.get("events")
-        if not isinstance(events, list):
-            failed = {**base, "status": "error", "error": "Invalid NGSIEM events response"}
+            try:
+                parsed = json.loads(raw_result)
+            except (TypeError, ValueError):
+                parsed = {"error": str(raw_result)[:300]}
+            if not isinstance(parsed, dict) or parsed.get("success") is not True:
+                error = (
+                    parsed.get("message") or parsed.get("error")
+                    if isinstance(parsed, dict)
+                    else str(parsed)
+                )
+                logger.warning(
+                    "Falcon NGSIEM search failed for detection %s (%s): %s",
+                    detection.get("id"),
+                    phase,
+                    error,
+                )
+                return None, str(error or "Invalid NGSIEM response")[:300]
+            if not isinstance(parsed.get("events"), list):
+                return None, "Invalid NGSIEM events response"
+            return parsed, None
+
+        def result_event_count(search_result: Dict[str, Any]) -> int:
+            count = search_result.get("event_count")
+            if isinstance(count, int) and not isinstance(count, bool):
+                return count
+            if isinstance(count, str) and count.strip().isdigit():
+                return int(count.strip())
+            return len(search_result["events"])
+
+        def attempt_record(
+            source: str, search_query: str, search_result: Dict[str, Any]
+        ) -> Dict[str, Any]:
+            return {
+                "query_source": source,
+                "query": search_query,
+                "search_id": search_result.get("search_id"),
+                "event_count": result_event_count(search_result),
+                "costs": search_result.get("costs") or {},
+            }
+
+        result, search_error = await execute_search(query, "backend_execute")
+        if search_error:
+            failed = {**base, "status": "error", "error": search_error}
             text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
-            return failed, text, trace, planner_usage
+            return failed, text, traces, planner_usage
+        assert result is not None
+        events = result["events"]
+        search_costs = result.get("costs") or {}
+        search_warnings = result.get("warnings") or []
+
+        endpoint_only_query = validate_ngsiem_query("", expected_endpoint_id=endpoint_id)
+        if not events and result_event_count(result) == 0 and query != endpoint_only_query:
+            attempts = [attempt_record("llm", query, result)]
+            base.update({
+                "query_fallback": True,
+                "query_fallback_status": "running",
+                "costs": search_costs,
+            })
+            fallback_result, fallback_error = await execute_search(
+                endpoint_only_query,
+                "backend_fallback",
+            )
+            if fallback_error:
+                attempts.append({
+                    "query_source": "endpoint_fallback",
+                    "query": endpoint_only_query,
+                    "status": "error",
+                    "error": fallback_error,
+                })
+                base.update({
+                    "query_fallback_status": "error",
+                    "query_attempts": attempts,
+                })
+                failed = {
+                    **base,
+                    "status": "error",
+                    "error": f"Endpoint-only NGSIEM retry failed: {fallback_error}",
+                }
+                text = json.dumps(redactor.tool_result(failed), ensure_ascii=False, default=str)
+                return failed, text, traces, planner_usage
+
+            assert fallback_result is not None
+            attempts.append(attempt_record("endpoint_fallback", endpoint_only_query, fallback_result))
+            base.update({
+                "query_source": "endpoint_fallback",
+                "query": endpoint_only_query,
+                "query_fallback_status": "complete",
+                "query_attempts": attempts,
+            })
+            search_costs = _merge_ngsiem_costs(search_costs, fallback_result.get("costs"))
+            first_warnings = result.get("warnings")
+            fallback_warnings = fallback_result.get("warnings")
+            search_warnings = [
+                *(first_warnings if isinstance(first_warnings, list) else []),
+                *(fallback_warnings if isinstance(fallback_warnings, list) else []),
+            ]
+            result = fallback_result
+            events = result["events"]
 
         record: Dict[str, Any] = {
             **base,
@@ -382,8 +499,8 @@ class TriageRunner:
             "repository": result.get("repository"),
             "search_id": result.get("search_id"),
             "event_count": result.get("event_count", len(events)),
-            "costs": result.get("costs") or {},
-            "warnings": result.get("warnings") or [],
+            "costs": search_costs,
+            "warnings": search_warnings,
             "events": [],
             "events_truncated": False,
         }
@@ -402,7 +519,7 @@ class TriageRunner:
         if len(events) >= 100 or len(events) > len(redacted["events"]) or more_events:
             redacted["events_truncated"] = True
         text = json.dumps(redacted, ensure_ascii=False, default=str)
-        return redacted, text, trace, planner_usage
+        return redacted, text, traces, planner_usage
 
     @staticmethod
     async def _fetch(client: Any, name: str, arguments: Dict[str, Any], expected: str) -> Tuple[str, Dict[str, Any]]:
@@ -458,8 +575,7 @@ class TriageRunner:
             ngsiem, ngsiem_text, ngsiem_trace, ngsiem_planner_usage = await self._search_ngsiem(
                 detection, alert, detail_text, host_text, redactor
             )
-            if ngsiem_trace is not None:
-                prefetched.append(ngsiem_trace)
+            prefetched.extend(ngsiem_trace)
 
         skill = select_skill(skills, alert)
         # Plain code, before the model: it gets no tool for this, so an alert cannot make it send anything out.
