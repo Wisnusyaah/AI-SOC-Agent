@@ -38,6 +38,7 @@ class Redactor:
         self._hide = hide_analyst_decisions
         self._mask = mask_emails
         self._tokens: Dict[str, int] = {}
+        self._originals: Dict[str, str] = {}  # token -> the address as first written
         self._hidden = 0
 
     @property
@@ -53,6 +54,10 @@ class Redactor:
         """A filtered copy of a tool result. The input is never changed."""
         return self._walk(data, "")
 
+    def restore(self, value: str) -> str:
+        """Put the addresses back into text the model wrote about them. Unknown tokens stay as they are."""
+        return re.sub(r"<email-\d+>", lambda match: self._originals.get(match.group(0), match.group(0)), value)
+
     def report(self) -> Dict[str, Any]:
         # "masking" says whether it was on: zero masked addresses with masking off is not the same as zero found.
         return {"emails_masked": len(self._tokens), "fields_hidden": self._hidden, "masking": self._mask}
@@ -61,7 +66,9 @@ class Redactor:
     def _token(self, match: "re.Match[str]") -> str:
         key = match.group(0).lower().replace("%40", "@")  # bob@x.com and bob%40x.com are one address
         number = self._tokens.setdefault(key, len(self._tokens) + 1)
-        return f"<email-{number}>"
+        token = f"<email-{number}>"
+        self._originals.setdefault(token, match.group(0))
+        return token
 
     def _strip(self, alert: Dict[str, Any]) -> Dict[str, Any]:
         kept = {k: v for k, v in alert.items() if k not in ANALYST_DECISION_KEYS}

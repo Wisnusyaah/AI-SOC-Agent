@@ -68,6 +68,23 @@ def record_agent_change(
     })
 
 
+def record_report(username: str, ip: str, detection_id: str, alerts: int) -> None:
+    """Append one alert report: alert data went to the AI provider on someone's request."""
+    _append({
+        "id": str(uuid4()),
+        "at": datetime.now().isoformat(timespec="seconds"),
+        "username": (username or "").strip()[:128],
+        "ip": (ip or "").strip()[:64],
+        "kind": "report",
+        "target": detection_id[:255],
+        "alerts": int(alerts),
+    })
+
+
+def read_reports() -> List[Dict[str, Any]]:
+    return [item for item in _read() if item.get("kind") == "report"]
+
+
 def _append(event: Dict[str, Any]) -> None:
     path = audit_log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,8 +128,21 @@ def build_audit(
     sessions: Iterable[Session],
     changes: Iterable[Dict[str, Any]] = (),
     limit: int = LIMIT,
+    reports: Iterable[Dict[str, Any]] = (),
 ) -> Dict[str, Any]:
     events: List[Dict[str, Any]] = []
+    for item in reports:
+        events.append({
+            "id": item.get("id") or str(uuid4()),
+            "at": item.get("at") or "",
+            "kind": "report",
+            "who": item.get("username") or "—",
+            "summary": f"Alert report for {item.get('target')} ({item.get('alerts')} alert)",
+            "outcome": "created",
+            "ip": item.get("ip") or "",
+            "session_id": None,
+            "session_name": "",
+        })
     for item in changes:
         versions = " → ".join(digest or "—" for digest in (item.get("old_digest"), item.get("new_digest")))
         events.append({

@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from src.db import engine as db_engine
 from src.db.engine import session_scope
 from src.db.models import Detection
-from src.detections.store import DetectionStore
+from src.detections.store import DetectionStore, get_store
 
 BASE = datetime(2026, 11, 19, 2, 0, tzinfo=timezone.utc)
 
@@ -265,3 +265,27 @@ def test_daily_counts_cover_every_day_and_fold_repeats(make_store):
     assert [day["date"] for day in days] == [f"2026-12-0{n}" for n in range(1, 8)]
     assert [day["count"] for day in days] == [1, 0, 0, 0, 0, 2, 1]
     assert len(store.daily_counts(days=2, now=now)) == 2
+
+
+def test_the_process_tree_id_is_kept_and_filled_in_later():
+    store = get_store()
+    store.ingest([det("d1")])
+    assert store.get("d1")["payload"].get("aggregate_id") is None
+    store.ingest([dict(det("d1"), aggregate_id="aggind:dev-001:1")])
+    assert store.get("d1")["payload"]["aggregate_id"] == "aggind:dev-001:1"
+
+
+def test_refresh_updates_what_falcon_says_and_ignores_unknown_ids():
+    store = get_store()
+    store.ingest([det("d1")])
+    found = store.refresh([{"id": "d1", "status": "closed", "resolution": "false_positive"}, {"id": "nope"}])
+    assert found == 1
+    payload = store.get("d1")["payload"]
+    assert (payload["status"], payload["resolution"]) == ("closed", "false_positive")
+
+
+def test_what_falcon_did_is_kept_and_refreshed():
+    store = get_store()
+    store.ingest([det("d1")])
+    store.refresh([{"id": "d1", "disposition": "Prevention, process was blocked from execution."}])
+    assert store.get("d1")["payload"]["disposition"] == "Prevention, process was blocked from execution."

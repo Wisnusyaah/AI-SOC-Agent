@@ -205,6 +205,15 @@ class FalconEDRClient:
             raise IntegrationError(f"Falcon alert not found: {detection_id}")
         return self._to_detection(resources[0])
 
+    def get_detections_by_ids(self, detection_ids: List[str]) -> List[Detection]:
+        """The current state of these alerts. IDs Falcon no longer knows are simply absent."""
+        found: List[Detection] = []
+        for start in range(0, len(detection_ids), 1000):  # the most one call takes
+            chunk = detection_ids[start:start + 1000]
+            body = self._http.post("/alerts/entities/alerts/v2", json={"composite_ids": chunk})
+            found.extend(self._to_detection(a) for a in body.get("resources", []))
+        return found
+
     def _alert_query_filter(self, endpoint_id: Optional[str], only_open: bool) -> str:
         """The FQL filter for an alert query. Parts are joined with '+' (AND)."""
         parts: List[str] = []

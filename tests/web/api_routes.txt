@@ -1,5 +1,6 @@
 DELETE /api/agent/skills/{name}
 DELETE /api/llm/openwebui-mcp/activity
+DELETE /api/saved-reports/{report_id}
 DELETE /api/sessions/{session_id}
 GET /
 GET /api/agent
@@ -15,6 +16,7 @@ GET /api/detection-store/summary
 GET /api/detection-store/{detection_id}
 GET /api/detections
 GET /api/detections/{detection_id}
+GET /api/incident-report/{detection_id}
 GET /api/integrations
 GET /api/integrations/edr/config
 GET /api/integrations/intel/config
@@ -28,6 +30,8 @@ GET /api/mcp/settings
 GET /api/operators
 GET /api/reports
 GET /api/reports/{session_id}/{entry_id}
+GET /api/saved-reports
+GET /api/saved-reports/{report_id}
 GET /api/sessions
 GET /api/sessions/{session_id}
 GET /api/setup/schema
@@ -41,6 +45,7 @@ GET /api/triage/summary
 GET /api/usage
 GET /api/usage/pricing
 GET /login
+GET /report
 GET /setup
 PATCH /api/sessions/{session_id}
 POST /api/agent/history/{target}/restore
@@ -48,6 +53,7 @@ POST /api/agent/skills
 POST /api/auth/login
 POST /api/auth/logout
 POST /api/config
+POST /api/incident-report/{detection_id}
 POST /api/integrations/{integration_id}/test
 POST /api/llm/models
 POST /api/llm/openwebui-mcp/connect
@@ -76,5 +82,6 @@ PUT /api/integrations/edr/config
 PUT /api/integrations/intel/config
 PUT /api/llm/settings
 PUT /api/mcp/settings
+PUT /api/saved-reports/{report_id}
 PUT /api/triage/service/settings
 PUT /api/usage/pricing

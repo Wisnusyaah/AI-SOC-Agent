@@ -1,0 +1,22 @@
+                    <div id="laporan-content" class="page-content" style="display: none;">
+                        <div class="session-header page-header">
+                            <div class="page-heading">
+                                <h2>Alert Reports</h2>
+                                <p class="page-caption">Draft reports made from alerts. New reports are made from an alert's detail in Detection.</p>
+                            </div>
+                            <div class="page-actions">
+                                <button type="button" id="laporan-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="page-body" id="laporan-body">
+                            <p id="laporan-status" class="page-status" role="status" hidden></p>
+                            <div id="laporan-empty" class="empty-state page-empty" hidden>
+                                <div class="empty-state-body">
+                                    <h2>No reports yet</h2>
+                                    <p>Open an alert in Detection, then click Create report.</p>
+                                    <button type="button" id="laporan-open-detection" class="btn btn-primary">Open Detection</button>
+                                </div>
+                            </div>
+                            <ul id="laporan-list" class="laporan-list"></ul>
+                        </div>
+                    </div>

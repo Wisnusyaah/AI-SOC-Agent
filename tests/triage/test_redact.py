@@ -107,3 +107,9 @@ def test_the_singular_comment_field_is_removed_too():
     out = Redactor().tool_result(data)
     assert out == {"detection": {"falcon_alert": {"severity": 90}}}
     assert "Reinstall" not in str(out)
+
+
+def test_restore_puts_the_first_spelling_back():
+    redactor = Redactor()
+    assert redactor.text("Jane@Corp.id and jane@corp.id") == "<email-1> and <email-1>"
+    assert redactor.restore("akun <email-1>, lain <email-7>") == "akun Jane@Corp.id, lain <email-7>"

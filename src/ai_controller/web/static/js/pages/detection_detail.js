@@ -4,6 +4,11 @@
 
 const DET_TABS = [['checks', 'Checks'], ['alert', 'Alert'], ['ngsiem', 'NGSIEM'], ['intel', 'Intel hash'], ['trace', 'Agent trace']];
 
+/* The draft incident report of the incident this alert belongs to, on its own page. */
+function detReportUrl(detectionId) {
+    return `/report?detection=${encodeURIComponent(detectionId)}`;
+}
+
 /* What still lacks proof comes first: mandatory checks, then the others, then the proven ones. */
 function detOrderChecks(checks) {
     const rank = (check) => (check.status === 'counted' ? 2 : check.mandatory ? 0 : 1);
@@ -76,6 +81,11 @@ class DetectionDetail {
         close.type = 'button';
         close.addEventListener('click', () => this.page.closeDetail());
         head.append(close);
+        const report = this.node('a', 'btn btn-secondary btn-sm det-report', 'Create report');
+        report.href = detReportUrl(detail.id);
+        report.target = '_blank';
+        report.rel = 'noopener';
+        head.append(report);
         if (detail.duplicate_of) {
             head.append(this.node('p', 'det-note', `This alert repeats ${detail.duplicate_of}. It is never triaged on its own.`));
         }

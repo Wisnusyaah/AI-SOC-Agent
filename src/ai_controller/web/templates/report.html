@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="b">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Draft alert report</title>
+    <link rel="stylesheet" href="/static/css/tokens.css?v=3">
+    <link rel="stylesheet" href="/static/css/buttons.css?v=4">
+    <link rel="stylesheet" href="/static/css/report.css?v=3">
+</head>
+<body class="report-page">
+    <header class="report-bar">
+        <a class="report-back" href="/#laporan">← Alert Reports</a>
+        <h1 id="report-heading" class="report-heading">Draft alert report</h1>
+        <span id="report-save-state" class="report-save-state" role="status"></span>
+        <div class="report-actions">
+            <a id="report-redo" class="btn btn-secondary btn-sm" href="#" hidden>Create again</a>
+            <button type="button" id="report-delete" class="btn btn-secondary btn-sm" hidden>Delete</button>
+            <button type="button" id="report-print" class="btn btn-primary btn-sm" hidden>Save PDF</button>
+        </div>
+    </header>
+    <main class="report-main">
+        <p id="report-status" class="report-status" role="status" hidden></p>
+        <section id="report-picker" class="report-card" hidden>
+            <h2>Create an alert report</h2>
+            <p class="report-lede">Alerts on the same host in the same process tree are already included. Tick other alerts if you think they belong together.</p>
+            <h3>Alerts included</h3>
+            <ul id="report-members" class="report-alerts"></ul>
+            <details id="report-related-box" class="report-related" hidden>
+                <summary id="report-related-summary">Possibly related (same host, ±24 hours)</summary>
+                <ul id="report-related" class="report-alerts"></ul>
+            </details>
+            <div class="report-make-row">
+                <button type="button" id="report-make" class="btn btn-primary">Create report</button>
+                <span class="report-hint">Uses the AI once, can take up to 2 minutes.</span>
+            </div>
+        </section>
+        <!-- A table, because its head is repeated on every printed page: each page is marked DRAF. -->
+        <table id="report-sheet" class="report-sheet" hidden>
+            <thead><tr><td><div class="draft-mark">DRAF</div></td></tr></thead>
+            <tbody><tr><td>
+                <article id="report-doc" class="report-doc"></article>
+                <p class="report-ai-note">Narasi disusun dengan bantuan AI. Periksa sebelum dipakai.</p>
+            </td></tr></tbody>
+        </table>
+    </main>
+    <script src="/static/js/pages/incident_report.js?v=3"></script>
+</body>
+</html>

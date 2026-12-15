@@ -137,6 +137,7 @@
 .det-detail-head h3 { margin: 8px 0 2px; font-size: 16px; color: var(--color-text-strong); }
 .det-detail-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .det-close { position: absolute; top: 0; right: 0; }
+.det-report { display: inline-block; margin-top: 8px; text-decoration: none; }
 
 .det-section { margin-top: 16px; }
 

@@ -412,6 +412,22 @@ class APIClient {
         }
     }
 
+    async listSavedReports() {
+        try {
+            return await this.request('/api/saved-reports');
+        } catch (error) {
+            return { success: false, error: error.message, reports: [] };
+        }
+    }
+
+    async deleteSavedReport(reportId) {
+        try {
+            return await this.request(`/api/saved-reports/${encodeURIComponent(reportId)}`, { method: 'DELETE' });
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+
     async readReport(sessionId, entryId) {
         try {
             return await this.request(

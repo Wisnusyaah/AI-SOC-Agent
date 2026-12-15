@@ -46,9 +46,9 @@ class AuditManager {
         const caption = document.getElementById('audit-caption');
         if (caption) {
             const cap = this.truncated ? ` Showing the latest ${this.limit}.` : '';
-            caption.textContent = `Sign-ins, chats, and changes to the agent. Sign-in history starts with this console.${cap}`;
+            caption.textContent = `Sign-ins, chats, alert reports, and changes to the agent. Sign-in history starts with this console.${cap}`;
         }
-        const counts = { all: this.events.length, signin: 0, chat: 0, agent: 0 };
+        const counts = { all: this.events.length, signin: 0, chat: 0, agent: 0, report: 0 };
         this.events.forEach((item) => {
             if (counts[item.kind] != null) counts[item.kind] += 1;
         });
@@ -59,6 +59,7 @@ class AuditManager {
                 ['signin', 'Sign-ins'],
                 ['chat', 'Chats'],
                 ['agent', 'Agent'],
+                ['report', 'Reports'],
             ];
             bar.replaceChildren();
             segments.forEach(([id, label]) => {
@@ -135,7 +136,7 @@ class AuditManager {
         time.textContent = formatPageWhen(item.at);
         when.append(time);
         const kind = document.createElement('td');
-        const kinds = { signin: 'Sign-in', chat: 'Chat', agent: 'Agent' };
+        const kinds = { signin: 'Sign-in', chat: 'Chat', agent: 'Agent', report: 'Report' };
         kind.textContent = kinds[item.kind] || item.kind;
         const who = document.createElement('td');
         who.textContent = item.who || '—';

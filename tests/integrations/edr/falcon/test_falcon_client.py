@@ -479,3 +479,16 @@ def test_list_detections_is_sorted_newest_first_even_when_falcon_is_not(fake, cl
     fake.route("POST", "/alerts/entities/alerts/v2",
                _Response(200, {"resources": [at("middle", 10), at("old", 1), at("newest", 20)]}))
     assert [d.id for d in client.list_detections()] == ["newest", "middle", "old"]
+
+
+def test_alerts_are_fetched_by_id_in_one_call_per_thousand(client, monkeypatch):
+    sent = []
+
+    def post(path, json):
+        sent.append(len(json["composite_ids"]))
+        return {"resources": [{"composite_id": i} for i in json["composite_ids"]]}
+
+    monkeypatch.setattr(client._http, "post", post)
+    assert len(client.get_detections_by_ids([f"x{n}" for n in range(1001)])) == 1001
+    assert client.get_detections_by_ids([]) == []
+    assert sent == [1000, 1]

@@ -236,6 +236,10 @@ def list_detections(
                     "hostname": _hostname(d),
                     "status": _falcon_status(d),
                     "resolution": _falcon_resolution(d),
+                    # Alerts of one process tree on one host share it: Falcon's own grouping.
+                    "aggregate_id": (d.raw or {}).get("aggregate_id"),
+                    # Whether Falcon only detected it or stopped it, in Falcon's own words.
+                    "disposition": (d.raw or {}).get("pattern_disposition_description"),
                     "created_at": d.created_at.isoformat(),
                     "detection_type": d.detection_type.value,
                     "severity": d.severity,
