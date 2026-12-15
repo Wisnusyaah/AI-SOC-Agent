@@ -140,16 +140,7 @@ class DetectionStore:
     def _ingest_one(self, session, created, det_id, endpoint_id, raw, source, now, result) -> None:
         existing = session.get(Detection, det_id)
         if existing is not None:
-            existing.last_seen_at = now
-            # What the analyst did can change after we first saw the alert (it gets closed later).
-            # Keep the stored copy current; never erase a value the new poll simply does not carry.
-            changed = {
-                key: raw[key]
-                for key in ("status", "resolution")
-                if raw.get(key) and raw[key] != (existing.payload or {}).get(key)
-            }
-            if changed:
-                existing.payload = {**(existing.payload or {}), **changed}  # a new dict, so the change is saved
+            self._keep_current(existing, raw, now)
             result.known += 1
             return
 
@@ -219,6 +210,35 @@ class DetectionStore:
             )
             .values(severity=str(severity), severity_rank=rank)
         )
+
+    @staticmethod
+    def _keep_current(row: Detection, raw: Dict[str, Any], now: datetime) -> None:
+        """Take over what Falcon can change or add after we first saw an alert.
+
+        The analyst's outcome changes when the alert gets closed, and alerts stored before the process tree ID
+        was kept gain it here. A value the new copy does not carry is never erased.
+        """
+        row.last_seen_at = now
+        changed = {
+            key: raw[key]
+            for key in ("status", "resolution", "aggregate_id", "disposition")
+            if raw.get(key) and raw[key] != (row.payload or {}).get(key)
+        }
+        if changed:
+            row.payload = {**(row.payload or {}), **changed}  # a new dict, so the change is saved
+
+    def refresh(self, alerts: Iterable[Dict[str, Any]]) -> int:
+        """Update stored alerts from a fresh read of Falcon. Returns how many of them are stored here."""
+        now = _utcnow()
+        found = 0
+        with session_scope(self.engine) as session:
+            for raw in alerts or []:
+                row = session.get(Detection, str(raw.get("id") or ""))
+                if row is None:
+                    continue
+                self._keep_current(row, raw, now)
+                found += 1
+        return found
 
     # -- read ---------------------------------------------------------------
     def get(self, det_id: str) -> Optional[Dict[str, Any]]:

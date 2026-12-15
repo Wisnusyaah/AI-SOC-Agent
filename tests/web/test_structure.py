@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "ai_controller" / "web"
-TEMPLATES = ("index.html", "login.html", "setup.html")
+TEMPLATES = ("index.html", "login.html", "setup.html", "report.html")
 REF = re.compile(r'(?:src|href)="(/static/[^"?]+)')
 
 

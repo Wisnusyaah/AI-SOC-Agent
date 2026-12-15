@@ -48,7 +48,7 @@ def test_sidebar_has_the_v2_entries():
     side = html[html.index('<aside class="sidebar">'): html.index("</aside>")]
     assert 'class="sidebar-brand"' in side
     assert re.findall(r'id="(nav-[a-z]+)"', side) == [
-        "nav-home", "nav-detection", "nav-triage", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
+        "nav-home", "nav-detection", "nav-triage", "nav-laporan", "nav-sessions", "nav-agent", "nav-cost", "nav-settings"]
     tabs = html[html.index('id="settings-tabs"'):]
     for nav in ("llm", "mcp", "integrations", "general", "appearance", "operators", "audit", "reports", "setup"):
         assert f'id="nav-{nav}"' in tabs, nav

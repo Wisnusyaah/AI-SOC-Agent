@@ -36,6 +36,7 @@ class AIController {
         this.homeManager = new HomeManager(this);
         this.triageManager = new TriageManager(this);
         this.detectionsManager = new DetectionsManager(this);
+        this.laporanManager = new LaporanManager(this);
         this.agentManager = new AgentManager(this);
         this.operatorsManager = new OperatorsManager(this);
         
@@ -75,6 +76,8 @@ class AIController {
             this.refreshMCPReadiness();
         }, 30000);
         this.setActiveSection('home');
+        // The report page links back here with #laporan.
+        if (window.location.hash === '#laporan') this.setActiveSection('laporan');
         this.homeManager.watchAssistant();
     }
     
@@ -400,7 +403,7 @@ class AIController {
     }
     
     setActiveSection(section) {
-        const known = ['home', 'agent', 'detection', 'triage', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
+        const known = ['home', 'agent', 'detection', 'triage', 'laporan', 'sessions', 'cost', 'settings', 'mcp', 'audit', 'reports', 'operators'];
         if (!known.includes(section)) {
             console.warn('[AIController] Unknown section:', section);
             return;
@@ -438,6 +441,7 @@ class AIController {
         const homeContent = document.getElementById('home-content');
         const triageContent = document.getElementById('triage-content');
         const detectionContent = document.getElementById('detection-content');
+        const laporanContent = document.getElementById('laporan-content');
         const agentContent = document.getElementById('agent-content');
         const operatorsContent = document.getElementById('operators-content');
 
@@ -454,6 +458,7 @@ class AIController {
         show(homeContent, section === 'home' ? 'flex' : 'none');
         show(triageContent, section === 'triage' ? 'flex' : 'none');
         show(detectionContent, section === 'detection' ? 'flex' : 'none');
+        show(laporanContent, section === 'laporan' ? 'flex' : 'none');
         show(agentContent, section === 'agent' ? 'flex' : 'none');
         show(operatorsContent, section === 'operators' ? 'flex' : 'none');
         show(mcpContent, section === 'mcp' ? 'flex' : 'none');
@@ -465,6 +470,8 @@ class AIController {
             show(noSessionMessage, this.activeSessionId ? 'none' : 'flex');
         } else if (section === 'reports') {
             if (this.reportsManager) this.reportsManager.load();
+        } else if (section === 'laporan') {
+            if (this.laporanManager) this.laporanManager.load();
         } else if (section === 'audit') {
             if (this.auditManager) this.auditManager.load();
         } else if (section === 'home') {

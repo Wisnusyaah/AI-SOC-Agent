@@ -117,3 +117,14 @@ def test_the_list_says_none_when_falcon_names_no_parent():
     for raw in ({}, {"parent_details": None, "grandparent_details": "?"}, {"parent_details": {"filename": ""}}):
         out = tools_edr.list_detections(client=_Client(_detection(raw)))["detections"][0]
         assert out["parent"] is None and out["grandparent"] is None, raw
+
+
+def test_the_list_carries_the_process_tree_id():
+    out = tools_edr.list_detections(client=_Client(_detection({**FALCON_ALERT, "aggregate_id": "aggind:a:1"})))
+    assert out["detections"][0]["aggregate_id"] == "aggind:a:1"
+
+
+def test_the_list_carries_what_falcon_did():
+    alert = {**FALCON_ALERT, "pattern_disposition_description": "Detection, standard detection."}
+    out = tools_edr.list_detections(client=_Client(_detection(alert)))
+    assert out["detections"][0]["disposition"] == "Detection, standard detection."

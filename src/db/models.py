@@ -221,3 +221,25 @@ class ToolPermissionAudit(Base):
     __table_args__ = (
         sa.Index("ix_tool_permission_audits_detection", "detection_id", "created_at"),
     )
+
+
+class IncidentReport(Base):
+    """A draft incident report as it is shown on the page, with the analyst's corrections."""
+
+    __tablename__ = "incident_reports"
+
+    id: Mapped[str] = mapped_column(sa.String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    detection_id: Mapped[str] = mapped_column(sa.String(255), nullable=False)  # the alert it was made from
+    host: Mapped[Optional[str]] = mapped_column(sa.String(255))
+    severity: Mapped[Optional[str]] = mapped_column(sa.String(32))
+    priority: Mapped[Optional[str]] = mapped_column(sa.String(8))
+    alert_count: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=1)
+    document: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False)
+    created_by: Mapped[Optional[str]] = mapped_column(sa.String(128))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+
+    __table_args__ = (
+        sa.Index("ix_incident_reports_created", "created_at"),
+    )

@@ -106,3 +106,6 @@ class EDRClient(Protocol):
         only_open: bool = False,
     ) -> List[Detection]:
         ...
+
+    def get_detections_by_ids(self, detection_ids: List[str]) -> List[Detection]:
+        ...

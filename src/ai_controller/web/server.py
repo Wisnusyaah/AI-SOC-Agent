@@ -32,6 +32,8 @@ from .routes.integrations import router as integrations_router
 from .routes.detection_store import router as detection_store_router
 from .routes.triage import router as triage_router
 from .routes.detections import router as detections_router
+from .routes.incident_report import router as incident_report_router
+from .routes.saved_reports import router as saved_reports_router
 from .routes.agent import router as agent_router
 from .routes.usage import router as usage_router
 from .routes.reports import router as reports_router
@@ -126,6 +128,8 @@ app.include_router(integrations_router)
 app.include_router(detection_store_router)
 app.include_router(triage_router)
 app.include_router(detections_router)
+app.include_router(incident_report_router)
+app.include_router(saved_reports_router)
 app.include_router(agent_router)
 app.include_router(usage_router)
 app.include_router(reports_router)
@@ -456,6 +460,12 @@ async def login_page(request: Request):
     if html_path.exists():
         return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
     return HTMLResponse(content="<h1>Login</h1><p>login.html not found</p>", status_code=500)
+
+
+@app.get("/report", response_class=HTMLResponse)
+async def report_page():
+    """The draft incident report. Signed in only: the auth middleware sees to that."""
+    return HTMLResponse(content=render_template("report.html"))
 
 
 @app.get("/", response_class=HTMLResponse)

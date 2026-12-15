@@ -92,6 +92,9 @@ def _init_edr_client(config: SamiConfig, mcp_logger: logging.Logger):
         return None
 
 
+build_edr_client = _init_edr_client  # for callers outside this module that need only the client
+
+
 def build_mcp_server(config: Optional[SamiConfig] = None) -> MCPBuildResult:
     """
     Construct a SamiGPTMCPServer backed by the configured Falcon EDR.

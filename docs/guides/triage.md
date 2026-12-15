@@ -222,3 +222,18 @@ Because the model is blind (see above), a closed alert is a fair test: the analy
 Findings made before the protections existed are marked "Not blind". To test an alert again, open its finding and press **Triage again**: it asks for confirmation (one more AI run), queues a new job for that alert, and the new finding is added next to the old one. It is refused while the alert is already waiting or running. The analyst status and resolution stored with the alert are refreshed whenever the poller sees the alert again, so set the poller to include closed alerts and use a look-back that covers the alert before comparing.
 
 Use the default open-only scope for normal use, otherwise every closed alert in the window costs an AI run.
+
+## Laporan alert
+
+Tombol **Buat laporan** di detail alert (menu Detection) membuka halaman `/report` di tab baru: pilih alert, klik **Buat laporan**. Laporannya draf: teks di halaman boleh dikoreksi, lalu **Simpan PDF** membuka dialog cetak browser (pilih *Save as PDF*; matikan *Headers and footers*). Setiap halaman bertanda DRAF.
+
+- **Satu kejadian.** Alert di satu host dengan `aggregate_id` Falcon yang sama (satu rangkaian proses) masuk otomatis. Alert lain di host itu dalam 24 jam ditampilkan sebagai *mungkin terkait*, tidak tercentang. Hanya alert yang sudah tersimpan di aplikasi yang bisa ikut.
+- **Falcon dibaca ulang** (hanya baca) saat halaman dibuka dan saat laporan dibuat: status, keputusan analis, dan `aggregate_id` semua alert tersimpan di host itu. Kalau gagal, data tersimpan yang dipakai dan laporan menyebutkannya.
+- **Satu panggilan AI** per klik **Buat** (diulang sekali kalau jawabannya tidak bisa dipakai), tanpa tool. AI menerima data paling banyak 10 alert (yang paling parah) dan 20 event NG-SIEM, termasuk keputusan analis. Email disamarkan seperti pada triage.
+- **Fakta dicetak dari data** (waktu, akun, host, hash, command line, verdict). AI hanya menulis narasi, prioritas, rekomendasi, dan memilih event untuk timeline.
+- **Ringkas.** Bukti berupa satu tabel alert (dengan aksi Falcon: terdeteksi atau dicegah, kata-kata Falcon sendiri) dan satu baris cek hash per file. Timeline hanya kejadian di host, satu baris per proses. Checklist triage tidak disalin; lihat di detail alert.
+- **Periksa narasinya.** AI diminta menyalin path dan nama persis, tetapi masih bisa salah ketik.
+- **Prioritas:** P1 harus segera ditangani, P2 hari ini, P3 beberapa hari, P4 informasi.
+- **Tersimpan.** Setiap **Buat** menyimpan laporan di database (tabel `incident_reports`, dibuat otomatis saat aplikasi dijalankan). Alamat halaman menjadi `/report?id=…`, jadi refresh atau tab baru tetap menemukannya. Koreksi teks tersimpan sendiri 1,5 detik setelah berhenti mengetik ("Tersimpan 12:42"); kalau database tidak bisa dipakai, halaman bilang **Belum tersimpan** dan laporan tetap bisa dicetak.
+- **Menu Alert Reports** di sidebar menampilkan semua laporan tersimpan: **Buka** (tab baru) dan **Hapus** (dengan konfirmasi). **Buat ulang** di halaman laporan membuat laporan baru; yang lama tetap ada sampai dihapus.
+- **Dicatat:** satu baris di Audit tiap laporan dibuat, dan biaya AI di halaman Cost.
