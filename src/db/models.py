@@ -115,7 +115,7 @@ class Finding(Base):
     # What was done to the data sent to the model: emails_masked, fields_hidden, blocked_tools.
     redaction: Mapped[Any] = mapped_column(JSONType, nullable=False, default=dict, server_default=sa.text("'{}'"))
     # The assessment and the checks of the skill that was used. Empty for findings made before they existed.
-    assessment: Mapped[Any] = mapped_column(JSONType, nullable=True)  # what_happened, authorization, impact, unknowns
+    assessment: Mapped[Any] = mapped_column(JSONType, nullable=True)  # observed facts, rule fit, authorization, impact, unknowns
     checks: Mapped[Any] = mapped_column(JSONType, nullable=True)  # one per check: status counted/unverified/unknown
     extra_findings: Mapped[Any] = mapped_column(JSONType, nullable=True)
     checks_answered: Mapped[Optional[int]] = mapped_column(sa.Integer)

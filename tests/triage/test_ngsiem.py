@@ -5,6 +5,7 @@ import pytest
 from src.integrations.edr.falcon.ngsiem_query import validate_ngsiem_query
 from src.triage.ngsiem import (
     MAX_NGSIEM_WINDOW_HOURS,
+    NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT,
     build_ngsiem_query_prompt,
     build_ngsiem_window,
     parse_ngsiem_query_plan,
@@ -58,6 +59,8 @@ def test_query_prompt_marks_alert_content_untrusted_and_scopes_endpoint_in_backe
     prompt = build_ngsiem_query_prompt("dev-001", '{"endpoint_id": "dev-001"}', "{}", "{}")
     assert 'Backend-validated endpoint ID for this search: "dev-001"' in prompt
     assert "backend will prepend the exact endpoint scope automatically" in prompt
+    assert 'FieldName="literal" AND OtherField="literal"' in NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT
+    assert "Do not use single quotes, quoted field names" in NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT
     assert f"1 to {MAX_NGSIEM_WINDOW_HOURS} hours" in prompt
     assert "<alert_data>" in prompt and "<host_summary>" in prompt
 

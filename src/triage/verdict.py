@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 VERDICTS = ("true_positive", "suspicious", "benign", "false_positive", "inconclusive")
 CHECK_STATUSES = ("answered", "unknown")
+RULE_FIT_STATUSES = ("matches", "mismatch", "unclear")
 RECOMMENDATION_KINDS = (
     "investigate",   # look at something specific
     "monitor",       # watch, no action yet
@@ -131,13 +132,26 @@ def _objects(data: Dict[str, Any], key: str, required: bool = False) -> List[Dic
 def _assessment(data: Dict[str, Any]) -> Dict[str, Any]:
     raw = data.get("assessment")
     if not isinstance(raw, dict):
-        raise VerdictError('"assessment" must be an object with "what_happened", "authorization", "impact" and "unknowns".')
+        raise VerdictError('"assessment" must be an object.')
     result: Dict[str, Any] = {}
     for key in ("what_happened", "authorization", "impact"):
         value = raw.get(key)
         if not isinstance(value, str) or not value.strip():
             raise VerdictError(f'"{key}" in "assessment" must be a non-empty string.')
         result[key] = value.strip()[:MAX_TEXT]
+    rule_fit = raw.get("rule_fit")
+    if not isinstance(rule_fit, dict):
+        raise VerdictError('"rule_fit" in "assessment" must be an object.')
+    rule_fit_status = str(rule_fit.get("status", "")).strip().lower()
+    if rule_fit_status not in RULE_FIT_STATUSES:
+        raise VerdictError(f'"rule_fit.status" must be one of {list(RULE_FIT_STATUSES)}.')
+    rule_fit_reason = rule_fit.get("reason")
+    if not isinstance(rule_fit_reason, str) or not rule_fit_reason.strip():
+        raise VerdictError('"rule_fit.reason" must be a non-empty string.')
+    result["rule_fit"] = {
+        "status": rule_fit_status,
+        "reason": rule_fit_reason.strip()[:MAX_TEXT],
+    }
     unknowns = raw.get("unknowns", [])
     if not isinstance(unknowns, list) or not all(isinstance(item, str) for item in unknowns):
         raise VerdictError('"unknowns" in "assessment" must be a list of strings.')

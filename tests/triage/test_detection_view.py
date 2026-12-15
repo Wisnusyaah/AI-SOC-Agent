@@ -174,7 +174,13 @@ def test_an_unknown_filter_is_refused(world):
 
 
 ASSESSED = {
-    "assessment": {"what_happened": "a", "authorization": "b", "impact": "c", "unknowns": []},
+    "assessment": {
+        "what_happened": "a",
+        "rule_fit": {"status": "unclear", "reason": "d"},
+        "authorization": "b",
+        "impact": "c",
+        "unknowns": [],
+    },
     "checks": [{"id": "izin", "question": "?", "mandatory": True, "status": "unknown", "answer": "", "quote": ""}],
     "extra_findings": [{"finding": "f", "quote": "q", "verified": False}],
     "checks_answered": 3, "checks_total": 5, "model_verdict": "benign",

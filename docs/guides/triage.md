@@ -46,7 +46,7 @@ Falcon ──poll──▶ detections (dedupe) ──▶ jobs ──claim──�
 3. **Queue.** Every new detection gets one job and the detection becomes `queued`. Polling the same alert again never creates a second job.
 4. **Reconcile.** Every 30 seconds, the scheduler recovers stored `new` detections missed between ingestion and queueing, and final-attempt jobs whose worker lease expired.
 5. **Claim.** A worker takes the most severe job first (`FOR UPDATE SKIP LOCKED`) and holds it with a lease, renewed every third of the lease. A worker that dies simply lets the lease run out and the job is taken again.
-6. **Plan and search.** A separate LLM call sees the redacted alert and host context and proposes optional CQL equality filters plus a total search duration within the maximum configured on the Triage page (1 hour to 7 days). The backend prepends the exact alert endpoint as the `aid` filter, allows at most five additional `AND`-connected field equality filters, and appends `| head(100)`. It rejects `OR`, wildcards, extra pipes, and other query syntax. The backend validates the duration, centers the selected window on the detection timestamp, enforces the hard 7-day maximum, and executes the query. Falcon query-job times are sent as relative durations (for example, `86400s`); a window's future end is clipped at the current time. Search results and query metadata are included in the finding and shown to the analysis model as untrusted evidence. If planning or search fails, the error is recorded and triage continues with the alert and host data.
+6. **Plan and search.** A separate LLM call sees the redacted alert and host context and proposes optional CQL equality filters plus a total search duration within the maximum configured on the Triage page (1 hour to 7 days). Each optional filter must use `FieldName="literal"`; multiple filters are joined with `AND`. The backend prepends the exact alert endpoint as the `aid` filter, allows at most five additional filters, and appends `| head(100)`. It rejects `OR`, wildcards, extra pipes, and other query syntax. The backend validates the duration, centers the selected window on the detection timestamp, enforces the hard 7-day maximum, and executes the query. Falcon query-job times are sent as relative durations (for example, `86400s`); a window's future end is clipped at the current time. Search results and query metadata are included in the finding and shown to the analysis model as untrusted evidence. If planning or search fails, the error is recorded and triage continues with the alert and host data.
 7. **Run.** The worker loads `agent/soul.md` and the skills, picks one skill from the alert's rule, and runs the analysis model. It can call the four alert/host read tools as often as it likes, but it cannot submit arbitrary NGSIEM queries.
 8. **Answer.** The answer must end with a JSON block (below). If it does not parse, the model gets one more call, without tools, to fix it.
 9. **Score.** Code looks up every quote in the data the model received, computes the percentage and, if a mandatory check has no evidence, makes the verdict stricter.
@@ -106,8 +106,24 @@ Short context for this kind of alert.
 | `true_positive` | Malicious, or shown to be unauthorised |
 | `benign` | The activity happened and is shown to be legitimate |
 | `false_positive` | The rule fired on something that is not what it describes |
-| `suspicious` | The activity happened; whether it is allowed is unknown |
+| `suspicious` | The activity happened and a specific, material threat risk remains unresolved |
 | `inconclusive` | The data is not enough to say what happened |
+
+The model first compares observed behavior with the detection's stated rule, then weighs the strongest benign and threat explanations. `assessment.rule_fit` makes that comparison explicit: `matches`, `mismatch`, or `unclear`, with a short evidence-based reason. An alert firing, its severity, or a missing threat-intel hit does not establish a verdict. `false_positive` requires evidence that the rule detected activity outside its intended behavior; it does not mean merely "no malware found." Missing approval/ticket data means authorization is unknown, not that the activity was unauthorized. The assessment records observed facts, rule fit, authorization evidence, observed impact, and only material unknowns; `suspicious` requires a specific, unresolved threat risk.
+
+Findings are blind by default: the model cannot see an analyst's resolution. Compare its independent result with closed Falcon outcomes on the Detection page; an analyst/model disagreement is a cue to review the evidence, not something the model can copy during that run.
+
+## Offline replay of synthetic cases
+
+To exercise the real triage runner without calling Falcon, NGSIEM, or threat-intel, use the replay CLI with synthetic data:
+
+```powershell
+python -m src.triage.replay --input tests\fixtures\triage_replay_sample.json --database data\replays\triage-run-01.db
+```
+
+The database path must be new; an existing file or the application's configured database is refused. Each case uses an `offline:` alert and endpoint ID. `ground_truth` is stored separately from the alert and is only used to produce the report after triage; status and resolution are hidden from the model. The replay uses the configured LLM provider, so use synthetic or fully sanitized fixtures only. A remote provider receives the fixture data.
+
+The in-memory EDR adapter exposes only the four read tools. It has no Falcon HTTP client, NGSIEM method, or threat-intel service, and the CLI does not start the poller. The JSON report includes the model's original verdict, the scored verdict, and their separate agreement with the ground truth. `suspicious` and `inconclusive` are not counted as a binary match. The included sample only checks the replay path; it is not a validated benchmark and cannot establish model accuracy.
 
 ## Confidence: what the percentage means
 
@@ -115,6 +131,7 @@ The percentage is **the share of the skill's checks that have a quote found in t
 
 - A check counts only if its quote appears inside one value of what the model was given (case, spacing and JSON quote marks are ignored). An invented, translated or reworded quote is shown as "kutipan tidak ditemukan" and does not count.
 - If any mandatory check does not count, `true_positive` and `benign` become `suspicious`, and `false_positive` becomes `inconclusive`. The page shows the model's own verdict and the missing checks.
+- Actor and action remain mandatory in the generic skill. Authorization is still checked but optional because Falcon telemetry does not include organizational approval tickets. DLP removal also checks authorization, but it is not a mandatory scoring gate; missing ticket evidence alone must not force a suspicious result.
 - **Limit:** it proves the quote exists, not that it proves the answer, and it is not a probability that the verdict is right.
 - Expect checks about change tickets or reinstalls to stay empty: no tool can answer them yet.
 
@@ -139,7 +156,7 @@ Both protections are on by default and recorded on every finding: `blind`, and a
 {
   "verdict": "true_positive | suspicious | benign | false_positive | inconclusive",
   "summary": "2-3 sentences",
-  "assessment": {"what_happened": "...", "authorization": "...", "impact": "...", "unknowns": ["..."]},
+  "assessment": {"what_happened": "...", "rule_fit": {"status": "matches | mismatch | unclear", "reason": "..."}, "authorization": "...", "impact": "...", "unknowns": ["..."]},
   "checks": [{"id": "aktor", "status": "answered | unknown", "answer": "...", "quote": "copied from the data"}],
   "extra_findings": [{"finding": "...", "quote": "..."}],
   "recommendations": [{"kind": "investigate | monitor | escalate | contain | close | tune | other", "detail": "..."}]

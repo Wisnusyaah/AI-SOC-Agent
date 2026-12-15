@@ -87,7 +87,9 @@ class ScriptedModel:
         verdict = {
             "verdict": "suspicious",
             "summary": f"PowerShell ter-encode di {summary['endpoint']['hostname']}.",
-            "assessment": {"what_happened": "PowerShell ter-encode", "authorization": "belum diketahui",
+            "assessment": {"what_happened": "PowerShell ter-encode",
+                           "rule_fit": {"status": "matches", "reason": "Rule cocok dengan perintah."},
+                           "authorization": "belum diketahui",
                            "impact": "belum jelas", "unknowns": ["isi payload"]},
             "checks": [
                 {"id": "aksi", "status": "answered", "answer": "PowerShell",
@@ -210,7 +212,9 @@ class RecordingModel:
         ):
             self.results.append(await mcp.call_tool(name, args))
         verdict = {"verdict": "suspicious", "summary": "x", "checks": [], "recommendations": [],
-                   "assessment": {"what_happened": "x", "authorization": "x", "impact": "x"}}
+                   "assessment": {"what_happened": "x",
+                                  "rule_fit": {"status": "unclear", "reason": "x"},
+                                  "authorization": "x", "impact": "x"}}
         text = "```json\n" + json.dumps(verdict) + "\n```"
         return LLMResult(success=True, text=text, provider="rec", model="m", tool_calls=4, usage={}, trace=[])
 
