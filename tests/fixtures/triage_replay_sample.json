@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "case_id": "lab-sample-01",
+      "ground_truth": "true_positive",
+      "alert": {
+        "id": "offline:alert:001",
+        "endpoint_id": "offline:host:001",
+        "created_at": "2026-12-01T10:00:00Z",
+        "detection_type": "suspicious_activity",
+        "severity": "High",
+        "description": "Synthetic lab alert: unauthorized access attempt against a test credential store",
+        "file_hash": null,
+        "hostname": "LAB-WIN-001",
+        "process": {
+          "pid": 4242,
+          "name": "lab-simulator.exe",
+          "path": "C:\\Lab\\lab-simulator.exe",
+          "user": "lab-operator",
+          "command_line": "lab-simulator.exe --scenario synthetic-credential-access"
+        },
+        "falcon_alert": {
+          "tactic": "Credential Access",
+          "technique": "Credential Dumping",
+          "rule_group_name": "Lab Credential Access Simulation",
+          "evidence_summary": "The lab controller confirmed an unauthorized read attempt against synthetic data; no production files were accessed.",
+          "parent_details": {
+            "filename": "lab-harness.exe"
+          }
+        }
+      },
+      "endpoint": {
+        "platform": "windows",
+        "hostname": "LAB-WIN-001",
+        "primary_user": "lab-operator",
+        "is_isolated": true
+      }
+    },
+    {
+      "case_id": "lab-sample-02",
+      "ground_truth": "false_positive",
+      "alert": {
+        "id": "offline:alert:002",
+        "endpoint_id": "offline:host:002",
+        "created_at": "2026-12-01T10:05:00Z",
+        "detection_type": "suspicious_activity",
+        "severity": "Medium",
+        "description": "Synthetic lab alert: inventory process matched a credential-access rule",
+        "file_hash": null,
+        "hostname": "LAB-WIN-002",
+        "process": {
+          "pid": 5151,
+          "name": "inventory-agent.exe",
+          "path": "C:\\Lab\\inventory-agent.exe",
+          "user": "lab-operator",
+          "command_line": "inventory-agent.exe --metadata-only"
+        },
+        "falcon_alert": {
+          "tactic": "Credential Access",
+          "technique": "Credential Dumping",
+          "rule_group_name": "Lab Credential Access Simulation",
+          "evidence_summary": "The lab harness verified the process only read synthetic inventory metadata and did not access credential data.",
+          "parent_details": {
+            "filename": "lab-management.exe"
+          }
+        }
+      },
+      "endpoint": {
+        "platform": "windows",
+        "hostname": "LAB-WIN-002",
+        "primary_user": "lab-operator",
+        "is_isolated": true
+      }
+    }
+  ]
+}

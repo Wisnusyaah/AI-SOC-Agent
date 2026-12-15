@@ -9,6 +9,7 @@ GOOD = {
     "summary": "PowerShell ter-encode dari Word.",
     "assessment": {
         "what_happened": "Word menjalankan PowerShell ter-encode.",
+        "rule_fit": {"status": "matches", "reason": "Rule mendeteksi PowerShell ter-encode dari Word."},
         "authorization": "Belum diketahui.",
         "impact": "Kemungkinan unduhan skrip.",
         "unknowns": ["isi payload"],
@@ -73,6 +74,9 @@ def assessment(**changes):
         (fenced(assessment(what_happened="")), '"what_happened"'),
         (fenced(assessment(authorization=None)), '"authorization"'),
         (fenced(assessment(impact="  ")), '"impact"'),
+        (fenced(assessment(rule_fit=None)), '"rule_fit"'),
+        (fenced(assessment(rule_fit={"status": "unknown", "reason": "Belum jelas"})), '"rule_fit.status"'),
+        (fenced(assessment(rule_fit={"status": "matches", "reason": " "})), '"rule_fit.reason"'),
         (fenced(assessment(unknowns="none")), '"unknowns"'),
         (fenced(without("checks")), '"checks"'),
         (fenced({**GOOD, "checks": "all done"}), '"checks"'),
@@ -90,7 +94,12 @@ def test_invalid_answers_say_what_to_fix(text, message):
 
 def test_missing_optional_parts_default_to_empty():
     minimal = {"verdict": "benign", "summary": "ok", "checks": [],
-               "assessment": {"what_happened": "a", "authorization": "b", "impact": "c"}}
+               "assessment": {
+                   "what_happened": "a",
+                   "rule_fit": {"status": "unclear", "reason": "c"},
+                   "authorization": "b",
+                   "impact": "c",
+               }}
     verdict = parse_verdict(fenced(minimal))
     assert verdict.extra_findings == [] and verdict.recommendations == [] and verdict.assessment["unknowns"] == []
 
@@ -124,12 +133,18 @@ def test_text_after_the_block_is_ignored():
 def test_long_values_and_long_lists_are_trimmed():
     big = {
         **GOOD, "summary": "s" * 5000,
-        "assessment": {**GOOD["assessment"], "impact": "i" * 5000, "unknowns": ["u"] * 50},
+        "assessment": {
+            **GOOD["assessment"],
+            "impact": "i" * 5000,
+            "rule_fit": {"status": "mismatch", "reason": "r" * 5000},
+            "unknowns": ["u"] * 50,
+        },
         "checks": [{"id": f"c{i}", "status": "answered", "quote": "q" * 2000, "answer": "a" * 5000} for i in range(60)],
         "extra_findings": [{"finding": "f" * 5000, "quote": "q" * 2000}] * 30,
     }
     verdict = parse_verdict(fenced(big))
     assert len(verdict.summary) == 2000 and len(verdict.assessment["impact"]) == 1000
+    assert len(verdict.assessment["rule_fit"]["reason"]) == 1000
     assert len(verdict.assessment["unknowns"]) == 20
     assert len(verdict.checks) == 30 and len(verdict.checks[0]["quote"]) == 500 and len(verdict.checks[0]["answer"]) == 1000
     assert len(verdict.extra_findings) == 10

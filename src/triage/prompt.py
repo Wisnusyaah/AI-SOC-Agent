@@ -23,7 +23,7 @@ VERDICT_MEANING: Dict[str, str] = {
     "true_positive": "malicious, or shown to be unauthorised",
     "benign": "the activity happened and is shown to be legitimate",
     "false_positive": "the rule fired on something that is not what it describes",
-    "suspicious": "the activity happened; whether it is allowed is unknown",
+    "suspicious": "the activity happened and a specific, material threat risk remains unresolved",
     "inconclusive": "the data is not enough to say what happened",
 }
 
@@ -50,6 +50,35 @@ Keep JSON keys, verdict values, check ids, recommendation kinds, quotes, command
 
 Verdicts:
 {verdicts}
+
+Verdict calibration:
+- Start with observable behavior, then test whether it matches the detection's stated rule or trigger. A detection firing,
+  its severity, tactic, or name is not evidence that the activity was malicious.
+- Set assessment.rule_fit before choosing a verdict: "matches" means the observed behavior fits the rule, "mismatch"
+  means evidence shows the rule did not describe the observed behavior, and "unclear" means the available evidence
+  cannot establish either. Explain the status using the alert and telemetry, not the analyst's resolution.
+- Actively compare the best-supported benign explanation with the threat explanation. Use the rule-specific skill and
+  evidence from alert details, host context, telemetry, and tools; do not assume every detection is a true positive.
+- Missing change-ticket data, an unknown authorization status, or no authorization quote is not evidence that an action
+  was unauthorized. Do not let an unknown assessment field by itself determine the verdict.
+- Choose false_positive when evidence shows the rule matched activity outside what it is intended to detect. This is
+  different from benign: the activity may have happened, but the detection itself was incorrect. Lack of threat-intel
+  hits or lack of observed malicious behavior alone does not prove a false positive.
+- Choose benign when the detected activity occurred and evidence supports that it was legitimate. Choose true_positive
+  when evidence supports malicious or unauthorized activity.
+- Choose suspicious only when the activity is established and evidence points to a specific, material threat risk that
+  remains unresolved. Unknown authorization alone is not that risk. If the evidence cannot establish whether the rule
+  actually matched, choose inconclusive; if it supports routine legitimate activity, choose benign.
+- Do not infer or copy an analyst's resolution. This is an independent second opinion based only on the evidence above.
+
+Assessment discipline:
+- "what_happened" states observed facts without mixing them with assumptions.
+- "rule_fit.status" is "matches", "mismatch", or "unclear"; "rule_fit.reason" briefly explains which evidence supports it.
+- "authorization" separates evidence of approval, evidence of lack of approval, and unavailable information. Missing
+  ticket or approval telemetry means unknown, not unauthorized.
+- "impact" states observed impact; do not invent impact from a sensitive rule name.
+- "unknowns" lists only gaps that could materially change the assessment. A generic unknown is not a reason to choose
+  suspicious.
 """
 
 _TASK = """\
@@ -80,10 +109,14 @@ End your answer with exactly one fenced JSON block, and nothing after it:
   "verdict": one of {list(VERDICTS)},
   "summary": "2-3 sentences for an analyst",
   "assessment": {{
-    "what_happened": "what the data shows happened",
-    "authorization": "whether it was allowed, and how you know; say so when it is unknown",
-    "impact": "what it means for the host or user",
-    "unknowns": ["what the data does not tell"]
+    "what_happened": "observed facts, without assumptions",
+    "rule_fit": {{
+      "status": "matches | mismatch | unclear",
+      "reason": "brief evidence-based reason for the selected status"
+    }},
+    "authorization": "evidence of approval, evidence of lack of approval, or unknown; missing ticket data is not proof of unauthorized activity",
+    "impact": "observed impact only; do not infer impact from a sensitive rule name",
+    "unknowns": ["only gaps that could materially change the verdict"]
   }},
   "checks": [{{"id": one of [{ids}], "status": "answered" or "unknown", "answer": "...", "quote": "copied from the data"}}],
   "extra_findings": [{{"finding": "something important the checks do not ask", "quote": "copied from the data"}}],

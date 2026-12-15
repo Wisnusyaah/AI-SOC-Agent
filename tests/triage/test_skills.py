@@ -111,6 +111,24 @@ def test_the_shipped_files_load_and_route_real_alert_fields():
     assert route({"name": "MLSensorFPMLowest", "tactic": "Machine Learning", "technique": "Sensor-based ML"}) == "ml-file"
     mandatory = {s.name: [c.id for c in s.checks if c.mandatory] for s in skills}
     assert mandatory["ml-file"] == ["file", "asal", "tindakan_falcon"]
-    assert mandatory["dlp-removal"] == ["aktor", "aksi", "izin"]
+    assert mandatory["dlp-removal"] == ["aktor", "aksi"]
     assert mandatory["custom-ioa"] == ["rule", "tindakan_falcon", "keabsahan"]
-    assert mandatory["default"] == ["aktor", "aksi", "izin"]
+    assert mandatory["default"] == ["aktor", "aksi"]
+    default = next(skill for skill in skills if skill.name == "default")
+    izin = next(check for check in default.checks if check.id == "izin")
+    assert not izin.mandatory
+    dlp = next(skill for skill in skills if skill.name == "dlp-removal")
+    dlp_izin = next(check for check in dlp.checks if check.id == "izin")
+    assert not dlp_izin.mandatory
+    assert "bukan bukti tindakan tidak diizinkan" in dlp.context
+    assert "Jangan memilih `suspicious` hanya karena bukti izin tidak tersedia" in dlp.context
+
+
+def test_ml_file_skill_treats_build_tools_as_examples_and_requires_positive_benign_context():
+    skills = load_skills(REPO / "agent")
+    skill = select_skill(skills, {"tactic": "Machine Learning"})
+
+    assert skill.name == "ml-file"
+    assert "daftar tool ini hanya contoh" in skill.context
+    assert "artefak legitimate yang konsisten dengan asal dan konteks pembuatannya" in skill.context
+    assert "Ketiadaan hit threat intel saja tidak cukup" in skill.context

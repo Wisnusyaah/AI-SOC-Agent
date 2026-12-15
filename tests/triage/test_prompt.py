@@ -33,6 +33,20 @@ def test_every_verdict_is_defined():
         assert f"- {verdict}: {meaning}" in system
 
 
+def test_verdict_calibration_checks_rule_fit_before_using_suspicious():
+    system = build_system_prompt("x", SKILL)
+    rules = " ".join(system[: system.index("## Persona")].split())
+
+    assert "test whether it matches the detection's stated rule or trigger" in rules
+    assert "A detection firing, its severity, tactic, or name is not evidence" in rules
+    assert "evidence shows the rule matched activity outside what it is intended to detect" in rules
+    assert "Unknown authorization alone is not that risk" in rules
+    assert "Lack of threat-intel hits" in rules
+    assert "Missing change-ticket data" in rules
+    assert "A generic unknown is not a reason to choose suspicious" in rules
+    assert "Do not infer or copy an analyst's resolution" in rules
+
+
 def test_checks_and_mandatory_flags_are_listed():
     system = build_system_prompt("x", SKILL)
     assert "- [mandatory] izin: Diizinkan?" in system and "- terkait: Alert lain?" in system
@@ -41,9 +55,14 @@ def test_checks_and_mandatory_flags_are_listed():
 
 def test_the_output_format_names_the_check_ids_and_asks_for_no_confidence():
     text = output_instructions(SKILL)
-    for part in ("izin", "terkait", "assessment", "what_happened", "authorization", "impact", "unknowns", "extra_findings"):
+    for part in (
+        "izin", "terkait", "assessment", "what_happened", "rule_fit", "matches", "mismatch",
+        "unclear", "authorization", "impact", "unknowns", "extra_findings",
+    ):
         assert part in text, part
     assert "confidence" not in text
+    assert "missing ticket data is not proof of unauthorized activity" in text
+    assert "only gaps that could materially change the verdict" in text
     for kind in RECOMMENDATION_KINDS:
         assert kind in text
 

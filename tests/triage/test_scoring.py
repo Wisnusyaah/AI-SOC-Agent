@@ -1,11 +1,14 @@
 """The percentage is computed by code from quotes that really are in the data the model received."""
 
 import json
+from pathlib import Path
 
 import pytest
 
 from src.triage.scoring import quote_found, score
-from src.triage.skills import Check, Skill
+from src.triage.skills import Check, Skill, load_skills, select_skill
+
+REPO = Path(__file__).resolve().parents[2]
 
 SKILL = Skill(
     name="t", match={}, context="", digest="abc",
@@ -103,6 +106,19 @@ def test_an_unsure_verdict_is_never_changed(said):
 def test_all_mandatory_checks_counted_keeps_the_verdict():
     result = run([answer("aktor"), answer("aksi"), answer("izin")], verdict="benign")
     assert result.verdict == "benign" and result.note is None and result.percent == 60
+
+
+def test_default_false_positive_is_not_downgraded_for_missing_org_authorization():
+    skills = load_skills(REPO / "agent")
+    default = select_skill(skills, {"name": "Unmatched detection"})
+    seen = [json.dumps({"user_name": "buildsvc", "cmdline": "build-tool --output artifact.bin"})]
+    answers = [answer("aktor", "user_name: buildsvc"), answer("aksi", "cmdline: build-tool --output artifact.bin")]
+
+    result = score("false_positive", answers, [], default, seen)
+
+    assert result.verdict == "false_positive"
+    assert status_of(result)["izin"] == "unknown"
+    assert result.confidence == "low"
 
 
 def test_the_note_names_every_missing_mandatory_check():

@@ -72,15 +72,19 @@ _TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
     "search_ngsiem": {
         "description": (
             "Run a bounded CrowdStrike NGSIEM CQL search. CQL must start with an aid equality and may contain "
-            "up to five AND-connected field equality filters. The backend appends head(100), limits the time "
-            "range to 7 days, and returns at most 100 events."
+            "up to five AND-connected field equality filters in the form FieldName=\"literal\". Do not use "
+            "OR, wildcards, pipes, functions, comments, or semicolons. The backend appends head(100), limits "
+            "the time range to 7 days, and returns at most 100 events."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query_string": {
                     "type": "string",
-                    "description": "CQL beginning with aid=\"<device_id>\" and optional AND field equality filters",
+                    "description": (
+                        "CQL beginning with aid=\"<device_id>\" and optional filters in the form "
+                        "FieldName=\"literal\" AND OtherField=\"literal\""
+                    ),
                 },
                 "start": {"type": "string", "description": "ISO-8601 UTC search start"},
                 "end": {"type": "string", "description": "ISO-8601 UTC search end"},

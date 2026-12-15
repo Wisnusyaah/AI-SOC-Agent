@@ -24,7 +24,13 @@ DETECTION = {
 
 GOOD = {
     "verdict": "suspicious", "summary": "Perintah ter-encode.",
-    "assessment": {"what_happened": "PowerShell ter-encode", "authorization": "belum diketahui", "impact": "belum jelas", "unknowns": []},
+    "assessment": {
+        "what_happened": "PowerShell ter-encode",
+        "rule_fit": {"status": "matches", "reason": "Rule cocok dengan perintah yang teramati."},
+        "authorization": "belum diketahui",
+        "impact": "belum jelas",
+        "unknowns": [],
+    },
     "checks": [], "extra_findings": [],
     "recommendations": [{"kind": "investigate", "detail": "Decode isinya"}],
 }
@@ -257,7 +263,8 @@ async def test_a_missing_mandatory_check_downgrades_the_verdict():
     provider = FakeProvider(ok(quoted(("aktor", "root"), verdict="true_positive")))
     finding = (await TriageRunner(provider, mcp_client=InnerClient()).run(DETECTION)).finding()
     assert (finding["verdict"], finding["model_verdict"]) == ("suspicious", "true_positive")
-    assert "aksi, izin" in finding["verdict_note"]
+    assert "aksi" in finding["verdict_note"]
+    assert "izin" not in finding["verdict_note"]
 
 
 @pytest.mark.asyncio
@@ -406,6 +413,7 @@ async def test_invalid_llm_cql_is_sent_back_for_one_repair_before_search():
         'aid="dev-001" AND event_simpleName="ProcessRollup2" | head(100)'
     )
     assert "AND-connected field equality filters" in provider.calls[1]["prompt"]
+    assert 'FieldName="literal" AND OtherField="literal"' in provider.calls[1]["system_prompt"]
     assert "<previous_plan>" in provider.calls[1]["prompt"]
     assert provider.calls[1]["mcp_client"] is None
     assert outcome.ngsiem["query_repair_attempts"] == 1

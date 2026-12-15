@@ -194,6 +194,14 @@ class DetectionDetail {
             grid.append(this.node('dd', null, value || '—'));
         };
         add('Apa yang terjadi', assessment.what_happened);
+        const ruleFit = assessment.rule_fit || {};
+        const ruleFitLabel = {
+            matches: 'Sesuai dengan rule',
+            mismatch: 'Tidak sesuai dengan rule',
+            unclear: 'Belum cukup bukti',
+        };
+        add('Kecocokan rule', ruleFitLabel[ruleFit.status] || ruleFit.status);
+        add('Dasar kecocokan rule', ruleFit.reason);
         add('Izin', assessment.authorization);
         add('Dampak', assessment.impact);
         add('Belum diketahui', (assessment.unknowns || []).join('; '));
