@@ -61,24 +61,25 @@ def test_query_prompt_marks_alert_content_untrusted_and_scopes_endpoint_in_backe
     assert "backend will prepend the exact endpoint scope automatically" in prompt
     assert 'FieldName="literal" AND OtherField="literal"' in NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT
     assert "Do not use single quotes, quoted field names" in NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT
-    assert f"1 to {MAX_NGSIEM_WINDOW_HOURS} hours" in prompt
+    assert f"fixed {MAX_NGSIEM_WINDOW_HOURS}-hour window" in prompt
     assert "<alert_data>" in prompt and "<host_summary>" in prompt
 
 
 def test_query_prompt_uses_the_configured_maximum():
     prompt = build_ngsiem_query_prompt("dev-001", "{}", "{}", "{}", max_window_hours=24)
-    assert "allowed range is 1 to 24 hours" in prompt
+    assert "fixed 24-hour window" in prompt
+    assert "Do not choose a different duration" in prompt
 
 
 @pytest.mark.parametrize(
     "response,expected",
     [
-        ('{"query":"aid=\\"dev-001\\"","window_hours":72}', ('aid="dev-001"', 72)),
-        ('{"query":"","window_hours":24}', ("", 24)),
-        ('```json\n{"query":"aid=\\"dev-001\\"","window_hours":72}\n```', ('aid="dev-001"', 72)),
+        ('{"query":"aid=\\"dev-001\\""}', 'aid="dev-001"'),
+        ('{"query":""}', ""),
+        ('```json\n{"query":"aid=\\"dev-001\\""}\n```', 'aid="dev-001"'),
     ],
 )
-def test_query_plan_parses_cql_and_selected_duration(response, expected):
+def test_query_plan_parses_cql_filters(response, expected):
     assert parse_ngsiem_query_plan(response) == expected
 
 
@@ -86,25 +87,15 @@ def test_query_plan_parses_cql_and_selected_duration(response, expected):
     "response",
     [
         'aid="dev-001"',
-        '{"query":"aid=\\"dev-001\\""}',
-        '{"query":"aid=\\"dev-001\\"","window_hours":0}',
-        '{"query":"aid=\\"dev-001\\"","window_hours":169}',
-        '{"query":"aid=\\"dev-001\\"","window_hours":1.5}',
-        '{"query":"aid=\\"dev-001\\"","window_hours":true}',
-        '{"query":"aid=\\"dev-001\\"","window_hours":24,"extra":"ignored"}',
+        "{}",
+        '{"query":7}',
+        '{"query":"aid=\\"dev-001\\"","window_hours":24}',
+        '{"query":"aid=\\"dev-001\\"","extra":"ignored"}',
     ],
 )
 def test_query_plan_rejects_malformed_or_out_of_bounds_values(response):
     with pytest.raises(ValueError):
         parse_ngsiem_query_plan(response)
-
-
-def test_query_plan_cannot_exceed_a_configured_maximum():
-    with pytest.raises(ValueError, match="from 1 to 24"):
-        parse_ngsiem_query_plan(
-            '{"query":"aid=\\"dev-001\\"","window_hours":48}',
-            max_window_hours=24,
-        )
 
 
 def test_query_accepts_up_to_five_filters_and_rejects_more():

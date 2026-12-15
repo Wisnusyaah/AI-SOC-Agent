@@ -92,7 +92,7 @@
                                             <span class="triage-switch-track" aria-hidden="true"></span>
                                         </button>
                                     </header>
-                                    <p class="triage-control-help">Men-triage antrian dengan AI, hanya baca. LLM memilih durasi pencarian hingga batas NGSIEM di bawah.</p>
+                                    <p class="triage-control-help">Men-triage antrian dengan AI, hanya baca. Durasi NGSIEM mengikuti nilai di bawah dan dipusatkan pada waktu alert.</p>
                                     <div class="triage-control-fields">
                                         <label>Sekaligus
                                             <select id="triage-concurrency">
@@ -102,8 +102,8 @@
                                                 <option value="4">4 alert</option>
                                             </select>
                                         </label>
-                                        <label>Maks NGSIEM
-                                            <select id="triage-ngsiem-window" title="Batas maksimum durasi pencarian. LLM tetap memilih durasi aktual.">
+                                        <label>Jendela NGSIEM
+                                            <select id="triage-ngsiem-window" title="Durasi pencarian yang digunakan untuk setiap alert.">
                                                 <option value="1">1 jam</option>
                                                 <option value="6">6 jam</option>
                                                 <option value="12">12 jam</option>
