@@ -59,6 +59,28 @@ function detSvg(viewBox, paths, className) {
     return svg;
 }
 
+function detSeverityIcon(level) {
+    if (level === 'critical') {
+        return detSvg('0 0 24 24', [
+            'M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86L7.86 2Z',
+            'M12 8v4',
+            'M12 16h.01',
+        ], 'det-flame-svg');
+    }
+    if (level === 'high' || level === 'medium') {
+        return detSvg('0 0 24 24', [
+            'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z',
+            'M12 9v4',
+            'M12 17h.01',
+        ], 'det-flame-svg');
+    }
+    return detSvg('0 0 24 24', [
+        'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
+        'M12 16v-4',
+        'M12 8h.01',
+    ], 'det-flame-svg');
+}
+
 function detShortId(id) {
     const text = String(id || '');
     if (text.length <= 18) return text;
@@ -455,9 +477,7 @@ class DetectionsManager {
         const iconStack = this.node('div', 'det-card-icon-stack');
         const flame = this.node('span', `det-card-flame sev-${level}`);
         flame.title = `Severity: ${item.severity || 'Unspecified'}`;
-        flame.append(detSvg('0 0 24 24', [
-            'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
-        ], 'det-flame-svg'));
+        flame.append(detSeverityIcon(level));
         iconStack.append(flame, this.statusBubble(item));
 
         const copy = this.node('div', 'det-card-copy');
