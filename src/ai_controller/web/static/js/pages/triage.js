@@ -12,10 +12,17 @@ function triageWhen(iso) {
     return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+function triageShortId(id) {
+    const text = String(id || '');
+    if (text.length <= 26) return text;
+    return `${text.slice(0, 10)}…${text.slice(-12)}`;
+}
+
 class TriageManager {
     constructor(controller) {
         this.controller = controller;
         this.jobs = [];
+        this.stateFilter = 'all'; // all | active | failed
         this.summary = null;
         this.store = null;
         this.service = null; // persisted status reported by the separate worker process
@@ -325,45 +332,101 @@ class TriageManager {
         }
     }
 
+    openDetection(detectionId) {
+        if (!detectionId || !this.controller) return;
+        if (this.controller.detectionsManager) this.controller.detectionsManager.select(detectionId);
+        if (this.controller.setActiveSection) this.controller.setActiveSection('detection');
+    }
+
+    renderQueueFilters() {
+        const countEl = this.el('triage-queue-count');
+        const total = this.jobs.length;
+        if (countEl) countEl.textContent = total ? `(${total})` : '';
+
+        const bar = this.el('triage-queue-filters');
+        if (!bar) return;
+        bar.replaceChildren();
+        if (!total) return;
+
+        const activeCount = this.jobs.filter((j) => j.state === 'queued' || j.state === 'running').length;
+        const failedCount = this.jobs.filter((j) => j.state === 'failed').length;
+        [
+            ['all', `Semua (${total})`],
+            ['active', `Antri / Diproses (${activeCount})`],
+            ['failed', `Gagal (${failedCount})`],
+        ].forEach(([id, label]) => {
+            const btn = this.node('button', `triage-filter-tab${this.stateFilter === id ? ' is-active' : ''}`, label);
+            btn.type = 'button';
+            btn.setAttribute('aria-pressed', this.stateFilter === id ? 'true' : 'false');
+            btn.addEventListener('click', () => {
+                this.stateFilter = id;
+                this.renderList();
+            });
+            bar.append(btn);
+        });
+    }
+
     renderList() {
+        this.renderQueueFilters();
         const host = this.el('triage-table');
         if (!host) return;
         host.replaceChildren();
         const query = ((this.el('triage-filter') || {}).value || '').trim().toLowerCase();
         this.renderJobs(host, query);
+        const footer = this.el('triage-queue-footer');
+        if (footer) {
+            const hasFailed = this.jobs.some((j) => j.state === 'failed');
+            footer.hidden = !hasFailed;
+            footer.textContent = hasFailed
+                ? 'Klik Buka pada baris yang gagal untuk melihat detail alert dan menjalankan ulang triase di halaman Detection.'
+                : '';
+        }
     }
 
     renderJobs(host, query) {
-        const rows = this.jobs.filter((job) => !query || [job.detection_id, job.state, job.last_error].join(' ').toLowerCase().includes(query));
+        const rows = this.jobs.filter((job) => {
+            if (this.stateFilter === 'active' && job.state !== 'queued' && job.state !== 'running') return false;
+            if (this.stateFilter === 'failed' && job.state !== 'failed') return false;
+            if (query && ![job.detection_id, job.state, job.last_error].join(' ').toLowerCase().includes(query)) return false;
+            return true;
+        });
         if (!this.jobs.length) {
             host.append(this.node('p', 'triage-empty', 'Belum ada triase yang menunggu atau gagal.'));
             return;
         }
         if (!rows.length) {
-            host.append(this.node('p', 'triage-empty', 'Tidak ada hasil yang cocok dengan pencarian.'));
+            host.append(this.node('p', 'triage-empty', 'Tidak ada antrian pada filter ini.'));
             return;
         }
         const wrap = this.node('div', 'page-table-wrap');
         const table = this.node('table', 'page-table');
         const head = document.createElement('thead');
         const headRow = document.createElement('tr');
-        ['Status', 'Detection', 'Percobaan', 'Sejak', 'Error terakhir'].forEach((label) => {
+        ['Status', 'Detection', 'Percobaan', 'Sejak', 'Error terakhir', ''].forEach((label) => {
             const cell = this.node('th', null, label);
             cell.scope = 'col';
             headRow.append(cell);
         });
         head.append(headRow);
         const body = document.createElement('tbody');
-        const stateLabels = { queued: 'Antrean', running: 'Berjalan', failed: 'Gagal', succeeded: 'Selesai' };
+        const stateLabels = { queued: 'Antri', running: 'Diproses', failed: 'Gagal', succeeded: 'Selesai' };
         rows.forEach((job) => {
             const line = this.node('tr', 'triage-job-row');
             const state = this.node('td');
             state.append(this.node('span', `triage-badge job-${job.state}`, stateLabels[job.state] || job.state));
-            const id = this.node('td', 'triage-mono', job.detection_id);
+            const idCell = this.node('td', 'triage-id-cell');
+            const idCode = this.node('code', 'triage-mono', triageShortId(job.detection_id));
+            idCode.title = job.detection_id || '';
+            idCell.append(idCode);
             const attempts = this.node('td', 'num', `${job.attempts}/${job.max_attempts}`);
             const since = this.node('td', 'num', triageWhen(job.finished_at || job.started_at || job.created_at));
-            const error = this.node('td', 'page-wrap', job.last_error || (job.state === 'queued' ? 'menunggu worker' : '—'));
-            line.append(state, id, attempts, since, error);
+            const error = this.node('td', 'triage-error-cell', job.last_error || (job.state === 'queued' ? 'menunggu worker' : '—'));
+            const actionCell = this.node('td', 'triage-action-cell');
+            const openBtn = this.node('button', 'btn btn-secondary btn-sm', 'Buka');
+            openBtn.type = 'button';
+            openBtn.addEventListener('click', () => this.openDetection(job.detection_id));
+            actionCell.append(openBtn);
+            line.append(state, idCell, attempts, since, error, actionCell);
             body.append(line);
         });
         table.append(head, body);

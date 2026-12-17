@@ -17,7 +17,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 from ..core.logging import get_logger
 from ..integrations.edr.falcon.ngsiem_query import validate_ngsiem_query
 from .guard import TRIAGE_TOOLS, GuardedToolClient
-from .intel import enrich, with_intel_check
+from .intel import enrich, hit_source_quotes, with_intel_check
 from .ngsiem import (
     MAX_NGSIEM_WINDOW_HOURS,
     build_ngsiem_query_repair_prompt,
@@ -621,6 +621,7 @@ class TriageRunner:
         seen = [redactor.text(alert_for_prompt(detection)), *client.seen] if client is not None else []
         if enrichment.seen:
             seen.append(redactor.text(enrichment.seen))
+            seen.extend(redactor.text(entry) for entry in hit_source_quotes(enrichment.seen))
         if ngsiem_text:
             seen.append(ngsiem_text)
         return RunOutcome(

@@ -132,3 +132,5 @@ def test_ml_file_skill_treats_build_tools_as_examples_and_requires_positive_beni
     assert "daftar tool ini hanya contoh" in skill.context
     assert "artefak legitimate yang konsisten dengan asal dan konteks pembuatannya" in skill.context
     assert "Ketiadaan hit threat intel saja tidak cukup" in skill.context
+    perilaku = next(check for check in skill.checks if check.id == "perilaku")
+    assert "status answered" in perilaku.question

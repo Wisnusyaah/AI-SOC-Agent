@@ -1,15 +1,55 @@
-/* Home page and the assistant card. Colours come from the theme tokens only. */
+/* Home page and the sidebar assistant card. Every colour uses var(--color-*) theme tokens. */
 
+/* Unified 4-column hairline KPI strip */
 .home-stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
 }
 
+.home-stats .home-stat {
+    padding: 16px 20px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.home-stats .home-stat + .home-stat {
+    border-left: 1px solid var(--color-border);
+}
+
+.home-stat h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+}
+
+.home-value {
+    margin: 0 0 4px;
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--color-text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+.home-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+/* 2/3 + 1/3 content grid */
 .home-columns {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 12px;
+    gap: 14px;
 }
 
 @media (max-width: 1000px) {
@@ -21,94 +61,207 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
 }
 
-.home-stat {
-    position: relative;
-    overflow: hidden;
+.home-card h3 {
+    margin: 0 0 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
 }
 
-.home-stat::before {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 3px;
-    background: var(--color-accent);
-    content: "";
+/* Minimal monochrome 7-day bar chart */
+.home-bars {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    height: 168px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.home-card h3 { margin: 0 0 12px; font-size: 14px; color: var(--color-text-strong); }
-.home-stat h3 { margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--color-text); }
-.home-value { margin: 0 0 4px; font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--color-text-strong); font-variant-numeric: tabular-nums; }
-.home-note { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+.home-bars li {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
 
-/* One series, so one hue and no legend: the title names it. */
-.home-bars { display: flex; align-items: stretch; gap: 12px; height: 180px; margin: 0; padding: 0; list-style: none; }
-.home-bars li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.home-track { flex: 1; display: flex; align-items: flex-end; width: 100%; justify-content: center; border-bottom: 1px solid var(--color-border); }
-.home-bar { width: 24px; border-radius: 4px 4px 0 0; background: var(--color-focus); }
-.home-bar-value { font-size: 12px; font-weight: 600; color: var(--color-text); }
+.home-track {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    justify-content: center;
+    border-bottom: 1px solid var(--color-border);
+}
 
-.home-legend { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.home-legend li { display: flex; align-items: center; color: var(--color-text); }
-.home-legend strong { margin-left: auto; color: var(--color-text-strong); font-variant-numeric: tabular-nums; }
+.home-bar {
+    width: 24px;
+    border-radius: 3px 3px 0 0;
+    background: var(--color-text-strong);
+    opacity: 0.8;
+    transition: opacity 140ms ease;
+}
 
-.home-list { display: flex; flex-direction: column; gap: 6px; }
+.home-bar:hover { opacity: 1; }
+
+.home-bar-value {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+}
+
+.home-legend {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+.home-legend li {
+    display: flex;
+    align-items: center;
+    color: var(--color-text);
+}
+
+.home-legend strong {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--color-text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Clean hairline-divided lists */
+.home-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-top: 1px solid var(--color-border);
+}
 
 .home-row {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
-    padding: 10px 12px;
+    padding: 10px 6px;
     border: none;
-    border-radius: var(--radius);
-    background: var(--color-elevated);
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
     color: var(--color-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: background-color 130ms ease;
 }
 
+.home-row:last-child { border-bottom: none; }
 .home-row:hover { background: var(--color-hover); }
-.home-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.home-row-text strong { font-size: 13px; color: var(--color-text-strong); overflow-wrap: anywhere; }
 
+.home-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.home-row-text strong {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-strong);
+    overflow-wrap: anywhere;
+}
+
+/* Clean hairline Pipeline status rows (dot indicator, no thick left bar) */
 .home-health {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    padding: 10px 12px;
-    border-left: 3px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-elevated);
-    font-size: 13px;
+    padding: 9px 4px;
+    border-bottom: 1px solid var(--color-border);
+    background: transparent;
+    font-size: 12.5px;
 }
 
-.home-health strong { flex: 0 0 96px; color: var(--color-text-strong); }
-.home-health .home-note { overflow-wrap: anywhere; }
-.home-health.is-ok { border-left-color: var(--color-success); }
-.home-health.is-bad { border-left-color: var(--color-danger); }
-.home-health.is-off { border-left-color: var(--color-warning); }
+.home-health:last-child { border-bottom: none; }
 
+.home-health::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    align-self: center;
+    background: var(--color-border);
+}
+
+.home-health.is-ok::before { background: var(--color-success); }
+.home-health.is-bad::before { background: var(--color-danger); }
+.home-health.is-off::before { background: var(--color-warning); }
+
+.home-health strong {
+    flex: 0 0 88px;
+    font-weight: 500;
+    color: var(--color-text-strong);
+}
+
+.home-health .home-note {
+    overflow-wrap: anywhere;
+}
+
+/* Sidebar bottom Read-only assistant footer */
 .assistant-card {
     margin-top: auto;
-    padding: 12px;
-    border-radius: var(--radius-lg);
-    background: var(--color-elevated);
+    padding: 12px 14px 4px;
+    border-top: 1px solid var(--color-border);
+    background: transparent;
     font-size: 12px;
-    color: var(--color-text);
+    color: var(--color-text-muted);
 }
 
 .assistant-card[hidden] { display: none; }
-.assistant-card strong { display: block; color: var(--color-text-strong); }
-.assistant-card span { color: var(--color-text-muted); }
-.assistant-card p { margin: 8px 0 0; line-height: 1.4; }
+
+.assistant-card strong {
+    display: inline-block;
+    font-weight: 600;
+    color: var(--color-text-strong);
+    margin-right: 6px;
+}
+
+.assistant-card span {
+    font-size: 11px;
+    color: var(--color-text-muted);
+}
+
+.assistant-card p {
+    margin: 4px 0 0;
+    line-height: 1.4;
+    font-size: 11.5px;
+}
 
 @media (max-width: 1100px) {
     .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-stats .home-stat:nth-child(3) { border-left: none; }
+    .home-stats .home-stat:nth-child(n+3) { border-top: 1px solid var(--color-border); }
 }
 
 @media (max-width: 560px) {
     .home-stats { grid-template-columns: 1fr; }
+    .home-stats .home-stat + .home-stat {
+        border-left: none;
+        border-top: 1px solid var(--color-border);
+    }
 }

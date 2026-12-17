@@ -38,8 +38,34 @@ const DET_PERCENT_HELP = 'Persentase menghitung cek yang kutipan buktinya ditemu
 const DET_PAGE_SIZE = 50;
 const DET_REFRESH_MS = 8000;
 const DET_SEARCH_DELAY_MS = 300;
+const DET_VIEW_STORAGE_KEY = 'samigpt.detection.view';
+const DET_SVG_NS = 'http://www.w3.org/2000/svg';
 
-/* Short local time without the zone name, so the table stays narrow. */
+function detSvg(viewBox, paths, className) {
+    const svg = document.createElementNS(DET_SVG_NS, 'svg');
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    if (className) svg.setAttribute('class', className);
+    paths.forEach((d) => {
+        const path = document.createElementNS(DET_SVG_NS, 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+    });
+    return svg;
+}
+
+function detShortId(id) {
+    const text = String(id || '');
+    if (text.length <= 18) return text;
+    return `${text.slice(0, 8)}…${text.slice(-6)}`;
+}
+
+/* Short local time without the zone name, so cards stay scannable. */
 function detWhen(iso) {
     if (!iso) return '';
     const date = new Date(iso);
@@ -57,11 +83,20 @@ function detConfidence(finding) {
     return `${finding.confidence} confidence`;
 }
 
+function detLoadViewMode() {
+    try {
+        const saved = localStorage.getItem(DET_VIEW_STORAGE_KEY);
+        if (saved === 'list' || saved === 'split') return saved;
+    } catch (_) {}
+    return 'list';
+}
+
 class DetectionsManager {
     constructor(controller) {
         this.controller = controller;
         this.filter = 'all'; // all | untriaged | a verdict
         this.query = '';
+        this.viewMode = detLoadViewMode(); // list (IRIS expandable cards) | split
         this.rows = [];
         this.total = 0;
         this.counts = null;
@@ -101,6 +136,14 @@ class DetectionsManager {
                 this.load({ quiet: true });
             });
         }
+        const switcher = this.el('detection-view-switcher');
+        if (switcher) {
+            switcher.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-det-view]');
+                if (!button) return;
+                this.setViewMode(button.dataset.detView);
+            });
+        }
         const search = this.el('detection-filter');
         if (search) {
             search.addEventListener('input', () => {
@@ -113,6 +156,34 @@ class DetectionsManager {
         }
         const refresh = this.el('detection-refresh');
         if (refresh) refresh.addEventListener('click', () => this.load());
+        this.syncViewControls();
+    }
+
+    setViewMode(mode) {
+        if (mode !== 'list' && mode !== 'split') return;
+        if (this.viewMode === mode) return;
+        this.viewMode = mode;
+        try {
+            localStorage.setItem(DET_VIEW_STORAGE_KEY, mode);
+        } catch (_) {}
+        this.syncViewControls();
+        this.renderList();
+        this.renderDetail();
+    }
+
+    syncViewControls() {
+        const layout = this.el('detection-layout');
+        if (layout) {
+            layout.classList.toggle('is-list-mode', this.viewMode === 'list');
+            layout.classList.toggle('is-split-mode', this.viewMode === 'split');
+        }
+        const switcher = this.el('detection-view-switcher');
+        if (!switcher) return;
+        switcher.querySelectorAll('[data-det-view]').forEach((button) => {
+            const active = button.dataset.detView === this.viewMode;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
     }
 
     /* Called when the page is opened. Keeps refreshing while it is visible. */
@@ -182,11 +253,15 @@ class DetectionsManager {
 
     // -- rendering ---------------------------------------------------------
     render() {
+        const scroller = this.el('detection-content');
+        const savedScroll = scroller ? scroller.scrollTop : 0;
+        this.syncViewControls();
         this.renderAgreement();
         this.renderBar();
         this.renderSegments();
         this.renderList();
         this.renderDetail();
+        if (scroller && savedScroll) scroller.scrollTop = savedScroll;
     }
 
     /* Only blind findings count: a model that saw the analyst's decision proves nothing by repeating it. */
@@ -250,27 +325,31 @@ class DetectionsManager {
             host.append(this.filter === 'all' && !this.query ? this.emptyState() : this.node('p', 'page-note', 'Nothing matches this filter.'));
             return;
         }
-        const wrap = this.node('div', 'page-table-wrap');
-        const table = this.node('table', 'page-table det-table');
-        const head = document.createElement('thead');
-        const headRow = document.createElement('tr');
-        ['Time', 'Severity', 'Detection', 'Host', 'Falcon', 'Agent'].forEach((label) => {
-            const cell = this.node('th', null, label);
-            cell.scope = 'col';
-            headRow.append(cell);
-        });
-        head.append(headRow);
-        const body = document.createElement('tbody');
-        this.rows.forEach((item) => body.append(this.row(item)));
-        table.append(head, body);
-        wrap.append(table);
-        host.append(wrap);
+        if (this.viewMode === 'list') {
+            host.append(this.columnHeader());
+        }
+        const list = this.node('div', `det-card-list${this.viewMode === 'split' ? ' is-compact' : ''}`);
+        this.rows.forEach((item) => list.append(this.row(item)));
+        host.append(list);
         if (this.rows.length < this.total) {
             const more = this.node('button', 'btn btn-secondary btn-sm det-more', `Show more (${this.rows.length} of ${this.total})`);
             more.type = 'button';
             more.addEventListener('click', () => this.showMore());
             host.append(more);
         }
+    }
+
+    columnHeader() {
+        const head = this.node('div', 'det-list-cols');
+        head.setAttribute('aria-hidden', 'true');
+        head.append(
+            this.node('div', null, 'Alert'),
+            this.node('div', 'det-col-sev', 'Severity'),
+            this.node('div', 'det-col-agent', 'Agent verdict'),
+            this.node('div', 'det-col-sync', 'Analyst'),
+            this.node('div', 'det-col-action'),
+        );
+        return head;
     }
 
     emptyState() {
@@ -286,44 +365,168 @@ class DetectionsManager {
 
     severityBadge(severity) {
         const text = severity || '—';
-        return this.node('span', `det-sev sev-${String(text).toLowerCase()}`, text);
+        const level = String(text).toLowerCase();
+        const badge = this.node('span', `det-sev sev-${level}`);
+        badge.append(this.node('span', 'det-sev-dot'), document.createTextNode(text));
+        return badge;
+    }
+
+    statusBubble(item) {
+        const finding = item.finding;
+        let cls = 'det-card-subbadge';
+        let symbol = '–';
+        let tip = 'Not triaged yet';
+        if (finding) {
+            cls += ` verdict-${finding.verdict}`;
+            if (finding.verdict === 'true_positive') symbol = '!';
+            else if (finding.verdict === 'suspicious') symbol = '?';
+            else if (finding.verdict === 'benign' || finding.verdict === 'false_positive') symbol = '✓';
+            else symbol = '•';
+            tip = `Agent: ${DET_VERDICT_LABEL[finding.verdict] || finding.verdict}`;
+        } else if (item.state === 'queued') {
+            cls += ' is-queued';
+            symbol = '…';
+            tip = 'Queued for AI triage';
+        } else if (item.state === 'failed') {
+            cls += ' is-failed';
+            symbol = '×';
+            tip = 'Triage failed';
+        } else {
+            cls += ' is-untriaged';
+        }
+        const badge = this.node('span', cls, symbol);
+        badge.title = tip;
+        badge.setAttribute('aria-hidden', 'true');
+        return badge;
+    }
+
+    syncCell(item) {
+        const wrap = this.node('div', 'det-col-sync');
+        const finding = item.finding;
+        if (finding && finding.agreement === 'differs') {
+            const flag = this.node('span', 'det-flag', 'Differs');
+            flag.title = 'Agent verdict differs from analyst';
+            wrap.append(flag);
+        } else if (finding && finding.agreement === 'agree') {
+            const flag = this.node('span', 'det-flag is-ok', 'Agrees');
+            flag.title = 'Agent verdict agrees with analyst';
+            wrap.append(flag);
+        } else {
+            wrap.append(this.node('span', 'det-sync-none', '—'));
+        }
+        return wrap;
     }
 
     row(item) {
-        const line = document.createElement('tr');
         const level = String(item.severity || 'none').toLowerCase();
-        line.className = `page-row-link det-row row-${level}` + (item.id === this.selectedId ? ' is-selected' : '');
-        line.tabIndex = 0;
-        line.setAttribute('role', 'link');
-        line.setAttribute('aria-label', `Open detection ${item.description || item.id}`);
-        const open = () => this.select(item.id);
-        line.addEventListener('click', open);
-        line.addEventListener('keydown', (event) => {
+        const isSelected = item.id === this.selectedId;
+        const isInlineExpanded = this.viewMode === 'list' && isSelected;
+        const falcon = item.falcon || {};
+        const isClosed = String(falcon.status || '').toLowerCase() === 'closed';
+
+        const card = this.node(
+            'article',
+            `det-row det-card row-${level}${isSelected ? ' is-selected' : ''}${isInlineExpanded ? ' is-expanded' : ''}${isClosed && !isSelected ? ' is-spent' : ''}`,
+        );
+
+        const head = this.node('div', 'det-card-head');
+        const toggle = () => {
+            if (this.viewMode === 'list' && this.selectedId === item.id) {
+                this.closeDetail();
+                return;
+            }
+            this.select(item.id);
+        };
+        head.addEventListener('click', toggle);
+
+        // Col 1: IRIS circular flame + mini agent sub-badge + title & quiet metadata
+        const mainTrigger = this.node('div', 'det-card-trigger');
+        mainTrigger.tabIndex = 0;
+        mainTrigger.setAttribute('role', 'button');
+        mainTrigger.setAttribute('aria-expanded', isInlineExpanded ? 'true' : 'false');
+        mainTrigger.setAttribute('aria-label', `Open detection ${item.description || item.id}`);
+        mainTrigger.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                open();
+                toggle();
             }
         });
-        const when = this.node('td', 'num');
+
+        const iconStack = this.node('div', 'det-card-icon-stack');
+        const flame = this.node('span', `det-card-flame sev-${level}`);
+        flame.title = `Severity: ${item.severity || 'Unspecified'}`;
+        flame.append(detSvg('0 0 24 24', [
+            'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
+        ], 'det-flame-svg'));
+        iconStack.append(flame, this.statusBubble(item));
+
+        const copy = this.node('div', 'det-card-copy');
+        const titleRow = this.node('div', 'det-card-title-row');
+        const title = this.node('span', 'det-what', item.description || item.id);
+        title.title = item.description || item.id;
+        titleRow.append(title);
+        if (item.duplicate_count > 0) {
+            titleRow.append(this.node('span', 'det-repeat', `×${item.duplicate_count + 1}`));
+        }
+
+        const meta = this.node('div', 'det-card-meta');
+        const hostChip = this.node('span', 'det-mono det-meta-host', item.hostname || item.endpoint_id || '—');
+        const idChip = this.node('span', 'det-mono det-meta-id', `#${detShortId(item.id)}`);
+        idChip.title = item.id;
         const time = this.node('time', 'page-time', detWhen(item.created_at));
         time.dateTime = item.created_at || '';
-        when.append(time);
-        const severity = this.node('td');
-        severity.append(this.severityBadge(item.severity));
-        const what = this.node('td', 'page-wrap');
-        const title = this.node('span', 'det-what', item.description || item.id);
-        if (item.duplicate_count > 0) title.append(this.node('span', 'det-repeat', `×${item.duplicate_count + 1}`));
-        what.append(title);
-        const host = this.node('td', 'det-mono', item.hostname || item.endpoint_id || '—');
-        // What the analyst did in Falcon (new, in_progress, reopened, closed), as of the last poll.
-        const falcon = item.falcon || {};
-        const falconText = falcon.status ? detWords(falcon.status) + (falcon.resolution ? ` (${detWords(falcon.resolution)})` : '') : '—';
-        const falconCell = this.node('td', null, falconText);
-        line.append(when, severity, what, host, falconCell, this.agentCell(item));
-        return line;
+
+        const falconText = falcon.status
+            ? detWords(falcon.status) + (falcon.resolution ? ` (${detWords(falcon.resolution)})` : '')
+            : null;
+        meta.append(hostChip);
+        if (falconText) {
+            meta.append(this.node('span', 'det-meta-sep', '·'), this.node('span', 'det-meta-falcon', `Falcon: ${falconText}`));
+        }
+        meta.append(this.node('span', 'det-meta-sep', '·'), idChip, this.node('span', 'det-meta-sep', '·'), time);
+        copy.append(titleRow, meta);
+
+        mainTrigger.append(iconStack, copy);
+
+        // Col 2: Fixed-width Severity track
+        const sevCol = this.node('div', 'det-col-sev');
+        sevCol.append(this.severityBadge(item.severity));
+
+        // Col 3: Fixed-width Agent verdict + normalized segmented progress bar
+        const agentCol = this.agentCell(item);
+
+        // Col 4: Dedicated Analyst sync track
+        const syncCol = this.syncCell(item);
+
+        // Col 5: Sleek icon-only expand chevron
+        const actionCol = this.node('div', 'det-col-action');
+        if (this.viewMode === 'list') {
+            const chevronBtn = this.node('button', 'det-card-expand');
+            chevronBtn.type = 'button';
+            chevronBtn.setAttribute('aria-expanded', isInlineExpanded ? 'true' : 'false');
+            chevronBtn.setAttribute('aria-label', isInlineExpanded ? 'Collapse detection details' : 'Expand detection details');
+            chevronBtn.title = isInlineExpanded ? 'Collapse details' : 'Expand details';
+            chevronBtn.append(detSvg('0 0 24 24', ['m6 9 6 6 6-6'], 'det-chevron-svg'));
+            chevronBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                toggle();
+            });
+            actionCol.append(chevronBtn);
+        }
+
+        head.append(mainTrigger, sevCol, agentCol, syncCol, actionCol);
+        card.append(head);
+
+        if (isInlineExpanded) {
+            const inlineBody = this.node('div', 'det-card-body');
+            inlineBody.dataset.detInlineId = item.id;
+            card.append(inlineBody);
+        }
+
+        return card;
     }
 
-    /* One mark per check of the skill; the filled ones have their quote in the data. */
+    /* One equal-width segment per check of the skill; filled ones have their quote in the data. */
     meter(proven, total) {
         const bar = this.node('span', 'det-meter');
         bar.setAttribute('role', 'img');
@@ -334,19 +537,27 @@ class DetectionsManager {
     }
 
     agentCell(item) {
-        const cell = this.node('td');
+        const wrap = this.node('div', 'det-col-agent det-card-agent');
         const finding = item.finding;
         if (!finding) {
             const waiting = item.state === 'queued' || item.state === 'failed';
-            cell.append(this.node('span', waiting ? `det-flag${item.state === 'failed' ? '' : ' is-ok'}` : 'det-conf', waiting ? item.state : 'Not triaged'));
-            return cell;
+            wrap.append(this.node('span', waiting ? `det-flag${item.state === 'failed' ? '' : ' is-ok'}` : 'det-conf', waiting ? item.state : 'Not triaged'));
+            return wrap;
         }
+        const top = this.node('div', 'det-card-agent-top');
         const confidence = finding.percent != null ? `${finding.percent}%` : finding.confidence;
-        cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', confidence));
-        if (finding.checks_total) cell.append(this.meter(finding.checks_answered || 0, finding.checks_total));
-        if (finding.agreement === 'differs') cell.append(this.node('span', 'det-flag', 'differs from analyst'));
-        if (finding.agreement === 'agree') cell.append(this.node('span', 'det-flag is-ok', 'agrees with analyst'));
-        return cell;
+        top.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', confidence));
+        wrap.append(top);
+        if (finding.checks_total) {
+            const sub = this.node('div', 'det-card-agent-sub');
+            const answered = finding.checks_answered || 0;
+            sub.append(
+                this.meter(answered, finding.checks_total),
+                this.node('span', 'det-meter-ratio', `${answered}/${finding.checks_total}`),
+            );
+            wrap.append(sub);
+        }
+        return wrap;
     }
 
     // -- detail ------------------------------------------------------------
@@ -374,8 +585,22 @@ class DetectionsManager {
     }
 
     renderDetail() {
-        const host = this.el('detection-detail');
-        if (host) this.detailView.render(host, this.detail);
+        const aside = this.el('detection-detail');
+        if (this.viewMode === 'list') {
+            if (aside) {
+                aside.replaceChildren();
+                aside.classList.remove('has-selection');
+            }
+            if (!this.selectedId) return;
+            const table = this.el('detection-table');
+            if (!table) return;
+            const inlineHost = Array.from(table.querySelectorAll('.det-card-body')).find(
+                (el) => el.dataset.detInlineId === this.selectedId,
+            );
+            if (inlineHost) this.detailView.render(inlineHost, this.detail, { inline: true });
+            return;
+        }
+        if (aside) this.detailView.render(aside, this.detail, { inline: false });
     }
 
     // -- status ------------------------------------------------------------

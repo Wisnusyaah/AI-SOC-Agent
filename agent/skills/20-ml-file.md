@@ -16,6 +16,6 @@ Pertanyaannya adalah apakah file ini berbahaya, bukan apakah aktivitasnya diizin
 - [wajib] file: File apa yang dideteksi, di path mana, dan apa hash-nya?
 - [wajib] asal: Proses dan user apa yang menulis atau memuat file ini?
 - [wajib] tindakan_falcon: Berapa confidence ML-nya, dan apa yang dilakukan Falcon (karantina atau hanya deteksi)?
-- perilaku: Apakah file sempat dijalankan, membuka koneksi, atau memunculkan proses lain?
-- reputasi: Apa kata threat intel atau prevalence tentang hash file ini?
+- perilaku: Apakah file sempat dijalankan, membuka koneksi, atau memunculkan proses lain? Jika file langsung dikarantina dan telemetri tidak menunjukkan eksekusi, jawab dengan status answered disertai kutipan status karantina atau tindakan Falcon.
+- reputasi: Bagaimana global_prevalence dan local_prevalence file ini menurut data Falcon?
 - terkait: Adakah alert lain di host ini dengan hash yang sama atau di sekitar waktu yang sama?

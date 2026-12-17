@@ -17,3 +17,14 @@
             </div>
         </div>
     </div>
+
+    <!-- Quick Jump Command Palette (Ctrl + K) -->
+    <div id="quick-jump-modal" class="modal quick-jump-modal" style="display: none;" role="dialog" aria-modal="true" aria-label="Quick jump">
+        <div class="modal-content quick-jump-content">
+            <div class="quick-jump-head">
+                <input type="search" id="quick-jump-input" class="quick-jump-input" placeholder="Go to page or search loaded alerts…" autocomplete="off" aria-label="Quick jump search">
+                <kbd class="header-kbd">ESC</kbd>
+            </div>
+            <ul id="quick-jump-list" class="quick-jump-list" role="listbox"></ul>
+        </div>
+    </div>

@@ -1,42 +1,53 @@
-/* Button Styles - All button variants and sizes */
+/* Button Styles - Restrained hairline-bordered controls across all themes */
 
 .btn {
-    padding: 8px 16px;
-    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1px solid transparent;
     border-radius: var(--radius);
     cursor: pointer;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
+    line-height: 1.25;
     font-family: inherit;
     letter-spacing: inherit;
-    transition: background 0.2s, color 0.2s;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .btn-primary {
     background: var(--color-accent);
+    border-color: var(--color-accent);
     color: var(--color-text-inverse);
 }
 
 .btn-primary:hover {
     background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
 }
 
 .btn-secondary {
-    background: var(--color-active);
-    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text-strong);
 }
 
 .btn-secondary:hover {
-    background: var(--color-scrollbar-hover);
+    background: var(--color-hover);
+    border-color: var(--color-active);
 }
 
 .btn-danger {
     background: var(--color-danger);
+    border-color: var(--color-danger);
     color: var(--color-text-inverse);
 }
 
 .btn-danger:hover {
     background: var(--color-danger-hover);
+    border-color: var(--color-danger-hover);
 }
 
 .btn:disabled {
@@ -45,6 +56,6 @@
 }
 
 .btn-sm {
-    padding: 6px 12px;
+    padding: 5px 11px;
     font-size: 12px;
 }

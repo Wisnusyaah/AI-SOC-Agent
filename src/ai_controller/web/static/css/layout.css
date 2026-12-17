@@ -1,6 +1,5 @@
-/* Layout Styles - Main layout, sidebar, header, and content area */
+/* Layout Styles - Collapsible sidebar, crisp topbar, and content viewport */
 
-/* Main layout with left sidebar */
 .main-layout {
     display: flex;
     flex: 1;
@@ -8,42 +7,57 @@
     min-width: 0;
 }
 
+/* Collapsible Sidebar */
 .sidebar {
-    width: 240px;
-    flex: 0 0 240px;
+    width: 232px;
+    flex: 0 0 232px;
     background: var(--color-surface);
     border-right: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
-    padding: 18px 12px;
+    padding: 0 0 12px;
     overflow-y: auto;
+    transition: width 150ms ease, flex-basis 150ms ease;
+}
+
+.sidebar.is-collapsed {
+    width: 58px;
+    flex: 0 0 58px;
 }
 
 .sidebar-brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 2px 8px 22px;
+    min-height: 52px;
+    padding: 10px 12px 10px 14px;
+    border-bottom: 1px solid var(--color-border);
+    margin-bottom: 8px;
+}
+
+.sidebar.is-collapsed .sidebar-brand {
+    justify-content: center;
+    padding: 10px 8px;
 }
 
 .sidebar-brand-mark {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     flex: none;
     border: 1px solid var(--color-icon-border);
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--color-icon-bg);
-    color: var(--color-focus);
+    color: var(--color-text-strong);
 }
 
 .sidebar-brand-mark svg {
-    width: 20px;
-    height: 20px;
+    width: 17px;
+    height: 17px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.7;
+    stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
@@ -51,13 +65,15 @@
 .sidebar-brand-copy {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
+    flex: 1 1 auto;
 }
 
 .sidebar-brand-copy strong {
     color: var(--color-text-strong);
-    font-size: 14px;
+    font-size: 13.5px;
+    font-weight: 600;
     line-height: 1.2;
 }
 
@@ -66,8 +82,50 @@
     font-size: 11px;
 }
 
+.sidebar-collapse-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sidebar-collapse-btn:hover {
+    background: var(--color-hover);
+    color: var(--color-text-strong);
+}
+
+.sidebar-collapse-btn svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sidebar.is-collapsed .sidebar-brand-mark,
+.sidebar.is-collapsed .sidebar-brand-copy,
+.sidebar.is-collapsed .sidebar-header,
+.sidebar.is-collapsed .nav-label,
+.sidebar.is-collapsed .assistant-card {
+    display: none;
+}
+
 .sidebar-group {
-    margin-bottom: 12px;
+    padding: 0 10px;
+    margin-bottom: 10px;
+}
+
+.sidebar.is-collapsed .sidebar-group {
+    padding: 0 8px;
 }
 
 .sidebar-group:last-child {
@@ -75,14 +133,14 @@
 }
 
 .sidebar-header {
-    padding: 8px 8px 6px;
+    padding: 8px 10px 4px;
 }
 
 .sidebar-title {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     color: var(--color-text-muted);
 }
 
@@ -90,74 +148,97 @@
     width: 100%;
     text-align: left;
     text-decoration: none;
-    padding: 8px 10px;
-    margin-bottom: 4px;
+    padding: 7px 10px;
+    margin-bottom: 2px;
     border-radius: var(--radius);
     border: none;
     background: transparent;
-    color: var(--color-text);
+    color: var(--color-text-muted);
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 10px;
     cursor: pointer;
     font-size: 13px;
+    font-weight: 500;
     font-family: inherit;
     letter-spacing: inherit;
-    transition: background 0.15s ease, color 0.15s ease;
+    transition: background-color 130ms ease, color 130ms ease;
+}
+
+.sidebar.is-collapsed .nav-item {
+    justify-content: center;
+    padding: 8px;
 }
 
 .nav-item:hover {
     background: var(--color-hover);
-}
-
-.nav-item.active {
-    background: var(--color-active);
     color: var(--color-text-strong);
 }
 
-.nav-icon {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-}
-
-.sidebar .nav-item {
-    min-height: 38px;
-    color: var(--color-text-muted);
-}
-
-.sidebar .nav-item.active {
+.nav-item.active {
+    background: var(--color-sunken);
     color: var(--color-text-strong);
     font-weight: 600;
 }
 
+.nav-icon {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+}
+
+.sidebar .nav-item {
+    min-height: 34px;
+}
+
 .sidebar .nav-item.active .nav-icon {
-    color: var(--color-link);
+    color: var(--color-text-strong);
 }
 
 .nav-item .health-dot {
     margin-left: auto;
 }
 
+/* Settings horizontal underline tabs */
 .settings-tabs {
-    flex-wrap: wrap;
-    gap: 4px;
+    flex-wrap: nowrap;
+    gap: 2px;
     margin-right: 0;
+    padding: 0;
 }
 
 .settings-tabs .nav-item {
+    position: relative;
     width: auto;
     margin-bottom: 0;
-    padding: 6px 12px;
+    padding: 10px 12px;
+    border-radius: 0;
+    font-size: 12.5px;
     color: var(--color-text-muted);
 }
 
-.settings-tabs .nav-item.active {
+.settings-tabs .nav-item:hover {
+    background: transparent;
     color: var(--color-text-strong);
+}
+
+.settings-tabs .nav-item.active {
+    background: transparent;
+    color: var(--color-text-strong);
+}
+
+.settings-tabs .nav-item.active::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    background: var(--color-text-strong);
 }
 
 .main-panel {
@@ -165,30 +246,69 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    background-image: var(--page-glow, none);
 }
 
-/* Header */
+/* TopBar Header */
 header {
-    background: transparent;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
-    padding: 12px 24px;
+    background: var(--header-bg, var(--color-surface));
+    border-bottom: 1px solid var(--color-border);
+    padding: 9px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    min-height: 62px;
+    min-height: 52px;
+    gap: 12px;
 }
 
 header h1 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     font-size: 13px;
     font-weight: 500;
     color: var(--color-text-muted);
+    min-width: 0;
+}
+
+.header-section-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-text-strong);
+    white-space: nowrap;
+}
+
+.header-workspace-tag {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
 }
 
 .header-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
+}
+
+.header-jump-btn {
+    color: var(--color-text-muted);
+    background: var(--color-elevated);
+}
+
+.header-jump-btn:hover {
+    color: var(--color-text-strong);
+}
+
+.header-kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
 }
 
 .readiness-banner {
@@ -196,7 +316,7 @@ header h1 {
     align-items: center;
     justify-content: space-between;
     gap: 18px;
-    padding: 10px 20px;
+    padding: 10px 24px;
     border-bottom: 1px solid var(--color-warning-border);
     background: var(--color-warning-bg);
     color: var(--color-warning-text);
@@ -229,24 +349,15 @@ header h1 {
     line-height: 1.4;
 }
 
-@media (max-width: 720px) {
-    .readiness-banner {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-}
-
 /* Content Area */
 .content-area {
     flex: 1;
-    /* Let the main content scroll vertically when it doesn't fit,
-       while still preventing horizontal overflow. */
     overflow-x: hidden;
     overflow-y: auto;
     background: var(--color-app);
     display: flex;
     flex-direction: column;
-    min-height: 0; /* Critical for flex children to work properly */
+    min-height: 0;
 }
 
 .no-session,
@@ -256,7 +367,7 @@ header h1 {
     justify-content: center;
     height: 100%;
     color: var(--color-text-muted);
-    font-size: 16px;
+    font-size: 15px;
 }
 
 .empty-state-body {
@@ -266,14 +377,14 @@ header h1 {
 }
 
 .empty-state-body h2 {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--color-text-strong);
     margin-bottom: 8px;
 }
 
 .empty-state-body p {
-    font-size: 14px;
+    font-size: 13.5px;
     line-height: 1.5;
     color: var(--color-text-muted);
     margin-bottom: 16px;
@@ -285,10 +396,11 @@ header h1 {
     height: 100%;
 }
 
+/* Seamless page header on canvas (no redundant double white bar) */
 .session-header {
-    background: var(--header-bg, var(--color-surface));
-    border-bottom: 1px solid var(--color-border);
-    padding: 12px 20px;
+    background: transparent;
+    border-bottom: none;
+    padding: 18px 24px 6px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -296,9 +408,16 @@ header h1 {
     gap: 8px 16px;
 }
 
+.session-content .session-header {
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    padding: 10px 24px;
+}
+
 .session-header h2 {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--color-text-strong);
 }
 
@@ -323,19 +442,24 @@ header h1 {
     color: var(--color-danger-text);
 }
 
-/* The glow at the top of a page, for the themes that have one. */
-.main-panel { background-image: var(--page-glow, none); }
-
 @media (max-width: 720px) {
+    .readiness-banner {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
     .sidebar {
         width: 190px;
         flex-basis: 190px;
-        padding-right: 8px;
-        padding-left: 8px;
     }
 
     header {
         padding-right: 14px;
         padding-left: 14px;
+    }
+
+    .header-workspace-tag,
+    .header-jump-btn {
+        display: none;
     }
 }

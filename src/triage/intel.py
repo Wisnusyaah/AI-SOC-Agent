@@ -121,3 +121,32 @@ async def enrich(service: Any, alert: Dict[str, Any], detection: Optional[Dict[s
     except Exception as exc:  # noqa: BLE001 - enrichment is an extra, never a reason to fail a job
         logger.warning("Intel lookup failed: %s", type(exc).__name__)
         return Enrichment(record=[{"error": type(exc).__name__}])
+
+
+def hit_source_quotes(seen_json: str) -> List[str]:
+    """Build ``{source: summary}`` JSON entries from hit-only intel data.
+
+    ``render_block`` shows ``Source : summary`` to the model, so the model naturally quotes
+    ``Source: summary``. Adding these entries alongside ``Enrichment.seen`` lets ``scoring``
+    verify that quote shape for hits while still excluding ``not_found`` and ``clean`` results.
+    """
+    if not seen_json:
+        return []
+    try:
+        items = json.loads(seen_json)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(items, list):
+        return []
+    quotes: List[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for result in item.get("results") or []:
+            if not isinstance(result, dict) or result.get("status") != "found":
+                continue
+            source = str(result.get("source") or "").strip()
+            summary = str(result.get("summary") or "").strip()
+            if source and summary:
+                quotes.append(json.dumps({source: summary}, ensure_ascii=False))
+    return quotes

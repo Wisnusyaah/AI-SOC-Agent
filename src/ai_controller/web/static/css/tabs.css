@@ -1,31 +1,31 @@
-/* Tab Styles - Tab container, tabs, and tab-related elements */
+/* Tab Styles - Clean monochrome underline section tabs */
 
-/* Tabs Container */
 .tabs-container {
-    background: var(--color-elevated);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
     overflow-x: auto;
 }
 
 .tabs-header {
     display: flex;
-    padding: 0 20px;
+    padding: 0 24px;
 }
 
 .tab-group {
     display: flex;
     align-items: center;
-    margin-right: 20px;
-    padding: 8px 0;
+    margin-right: 16px;
+    padding: 0;
 }
 
 .tab-group-label {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--color-text-muted);
-    margin-right: 8px;
-    padding: 4px 8px;
+    margin-right: 10px;
+    padding: 4px 0;
 }
 
 .tab-subgroup {
@@ -56,43 +56,54 @@
 .tabs {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 2px;
 }
 
 .tab {
-    padding: 8px 16px;
-    background: var(--color-elevated);
+    position: relative;
+    padding: 10px 12px;
+    background: transparent;
     color: var(--color-text-muted);
     cursor: pointer;
     border: none;
-    border-radius: var(--radius) var(--radius) 0 0;
-    font-size: 13px;
+    border-radius: 0;
+    font-size: 12.5px;
+    font-weight: 500;
     font-family: inherit;
     letter-spacing: inherit;
     white-space: nowrap;
-    transition: all 0.2s;
+    transition: color 130ms ease;
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
 .tab:hover {
-    background: var(--color-active);
-    color: var(--color-text);
+    color: var(--color-text-strong);
 }
 
 .tab.active {
-    background: var(--color-app);
+    background: transparent;
     color: var(--color-text-strong);
-    border-bottom: 2px solid var(--color-accent);
+    font-weight: 600;
+}
+
+.tab.active::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    background: var(--color-text-strong);
 }
 
 .tab-badge {
-    background: var(--color-active);
-    color: var(--color-text);
-    padding: 2px 6px;
-    border-radius: 10px;
+    background: var(--color-sunken);
+    color: var(--color-text-muted);
+    padding: 1px 6px;
+    border-radius: 999px;
     font-size: 10px;
     font-weight: 600;
 }

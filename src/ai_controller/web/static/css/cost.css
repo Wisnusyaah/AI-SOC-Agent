@@ -22,26 +22,34 @@
 .cost-card {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    padding: 14px 16px;
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
 }
 
 .cost-card h3 {
     margin: 0 0 8px;
-    font-size: 12px;
-    color: var(--color-syntax-info);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
 .cost-metric {
-    margin: 0 0 8px;
-    font-size: 22px;
-    color: var(--color-text);
+    margin: 0 0 6px;
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-strong);
 }
 
 .cost-table-wrap {
     overflow: auto;
     max-height: 60vh;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
 }
 
 .cost-table {
@@ -53,17 +61,20 @@
 .cost-table th,
 .cost-table td {
     text-align: left;
-    padding: 8px 10px;
+    padding: 9px 12px;
     border-bottom: 1px solid var(--color-border);
     vertical-align: top;
 }
 
 .cost-table th {
-    color: var(--color-syntax-info);
+    color: var(--color-text-muted);
+    font-size: 11px;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     position: sticky;
     top: 0;
-    background: var(--color-surface);
+    background: var(--color-elevated);
 }
 
 .cost-auto-form {
@@ -78,13 +89,5 @@
     flex-direction: column;
     gap: 6px;
     color: var(--color-text);
-    font-size: 13px;
+    font-size: 12.5px;
 }
-
-.cost-card {
-    padding: 18px 20px;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
-}
-
-.cost-metric { font-size: 26px; font-weight: 700; }

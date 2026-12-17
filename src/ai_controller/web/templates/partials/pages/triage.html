@@ -5,7 +5,8 @@
                                 <p id="triage-caption" class="page-caption">Jalankan poller dan worker, pantau antrian.</p>
                             </div>
                             <div class="page-actions triage-page-actions">
-                                <label class="triage-search-wrap">
+                                <!-- Tidak tampil di desain. Tetap ada di DOM supaya test/JS yang memakai id ini aman. -->
+                                <label class="triage-search-wrap" hidden>
                                     <span class="sr-only">Cari alert, host, atau hash</span>
                                     <input id="triage-filter" class="page-filter triage-search" type="search" placeholder="Cari alert, host, hash..." aria-label="Cari alert, host, atau hash">
                                 </label>
@@ -13,7 +14,6 @@
                                     <span class="triage-pipeline-status-dot" aria-hidden="true"></span>
                                     <span>Pipeline nonaktif</span>
                                 </span>
-                                <!-- Tidak tampil di desain. Tetap ada di DOM supaya JS yang memakai id ini tidak error. -->
                                 <span id="triage-updated" class="page-caption" hidden></span>
                                 <button type="button" id="triage-refresh" class="btn btn-secondary btn-sm" hidden>Perbarui</button>
                             </div>
@@ -120,7 +120,11 @@
                             <p id="triage-held-note" class="triage-held-note" role="status" hidden></p>
                             <section class="triage-queue-panel" aria-labelledby="triage-queue-title">
                                 <div class="triage-queue-head">
-                                    <h3 id="triage-queue-title" class="triage-queue-title">Antrian dan kegagalan</h3>
+                                    <div class="triage-queue-heading">
+                                        <h3 id="triage-queue-title" class="triage-queue-title">Antrian dan kegagalan</h3>
+                                        <span id="triage-queue-count" class="triage-queue-count"></span>
+                                    </div>
+                                    <div id="triage-queue-filters" class="triage-queue-filters" role="group" aria-label="Filter status antrian"></div>
                                 </div>
                                 <div id="triage-table" class="triage-list"></div>
                                 <p id="triage-queue-footer" class="triage-queue-footer" role="status" hidden></p>

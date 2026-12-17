@@ -3,6 +3,37 @@
 
 /* Sections reached through the Settings entry: they share one tab bar. */
 const SETTINGS_SECTIONS = ['settings', 'mcp', 'operators', 'audit', 'reports'];
+const SIDEBAR_COLLAPSE_KEY = 'samigpt.sidebar.collapsed';
+const SECTION_LABELS = {
+    home: 'Home',
+    detection: 'Detection',
+    triage: 'Triage',
+    laporan: 'Alert Reports',
+    sessions: 'Sessions',
+    agent: 'Agent',
+    cost: 'Cost',
+    settings: 'Settings',
+    mcp: 'MCP Server',
+    operators: 'Operators',
+    audit: 'Audit',
+    reports: 'Reports',
+};
+const QUICK_JUMP_PAGES = [
+    { label: 'Home', hint: 'Overview', section: 'home' },
+    { label: 'Detection', hint: 'Falcon alerts', section: 'detection' },
+    { label: 'Triage', hint: 'Poller & worker', section: 'triage' },
+    { label: 'Alert Reports', hint: 'Saved drafts', section: 'laporan' },
+    { label: 'Sessions', hint: 'SOC chat', section: 'sessions' },
+    { label: 'Agent', hint: 'Skills & soul.md', section: 'agent' },
+    { label: 'Cost', hint: 'LLM usage', section: 'cost' },
+    { label: 'Settings · AI Provider', hint: 'Settings', section: 'settings', settingsPage: 'llm' },
+    { label: 'Settings · MCP Server', hint: 'Settings', section: 'mcp' },
+    { label: 'Settings · Integrations', hint: 'Settings', section: 'settings', settingsPage: 'integrations' },
+    { label: 'Settings · Appearance', hint: 'Settings', section: 'settings', settingsPage: 'appearance' },
+    { label: 'Settings · Operators', hint: 'Settings', section: 'operators' },
+    { label: 'Settings · Audit', hint: 'Settings', section: 'audit' },
+    { label: 'Settings · Reports', hint: 'Settings', section: 'reports' },
+];
 
 class AIController {
     constructor() {
@@ -137,6 +168,10 @@ class AIController {
                 }
             });
         }
+
+        // Collapsible sidebar + Quick Jump (Ctrl + K)
+        this.initSidebarCollapse();
+        this.initQuickJump();
         
         // Command input
         const commandInput = document.getElementById('command-input');
@@ -541,6 +576,129 @@ class AIController {
         if (newSessionBtn) {
             newSessionBtn.hidden = section !== 'sessions';
         }
+        const title = document.getElementById('header-section-title');
+        if (title) {
+            title.textContent = SECTION_LABELS[section] || 'SOC workspace';
+        }
+    }
+
+    initSidebarCollapse() {
+        const sidebar = document.querySelector('.sidebar');
+        const btn = document.getElementById('sidebar-collapse-btn');
+        if (!sidebar || !btn) return;
+        const apply = (collapsed) => {
+            sidebar.classList.toggle('is-collapsed', collapsed);
+            btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+            btn.setAttribute('aria-label', btn.title);
+        };
+        let saved = false;
+        try { saved = localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1'; } catch (_) {}
+        apply(saved);
+        btn.addEventListener('click', () => {
+            const next = !sidebar.classList.contains('is-collapsed');
+            apply(next);
+            try { localStorage.setItem(SIDEBAR_COLLAPSE_KEY, next ? '1' : '0'); } catch (_) {}
+        });
+    }
+
+    initQuickJump() {
+        const modal = document.getElementById('quick-jump-modal');
+        const input = document.getElementById('quick-jump-input');
+        const list = document.getElementById('quick-jump-list');
+        const trigger = document.getElementById('quick-jump-btn');
+        if (!modal || !input || !list) return;
+
+        let activeIndex = 0;
+        let currentItems = [];
+
+        const close = () => {
+            modal.style.display = 'none';
+        };
+
+        const runItem = (item) => {
+            if (!item) return;
+            close();
+            if (item.detectionId && this.detectionsManager) {
+                this.detectionsManager.select(item.detectionId);
+                this.setActiveSection('detection');
+                return;
+            }
+            if (item.settingsPage) this.activeSettingsPage = item.settingsPage;
+            this.setActiveSection(item.section);
+        };
+
+        const render = (query) => {
+            const term = String(query || '').trim().toLowerCase();
+            const pages = QUICK_JUMP_PAGES.filter((p) => !term || `${p.label} ${p.hint}`.toLowerCase().includes(term));
+            const detRows = (this.detectionsManager && Array.isArray(this.detectionsManager.rows)) ? this.detectionsManager.rows : [];
+            const detHits = detRows
+                .filter((d) => !term || `${d.id || ''} ${d.description || ''} ${d.hostname || ''} ${d.severity || ''}`.toLowerCase().includes(term))
+                .slice(0, term ? 8 : 4)
+                .map((d) => ({
+                    label: d.description || d.id,
+                    hint: `${d.hostname || d.endpoint_id || 'alert'} · ${d.severity || ''}`.trim(),
+                    detectionId: d.id,
+                }));
+            currentItems = [...pages, ...detHits];
+            activeIndex = 0;
+            list.replaceChildren();
+            if (!currentItems.length) {
+                const empty = document.createElement('li');
+                empty.className = 'quick-jump-empty';
+                empty.textContent = 'No matching pages or alerts.';
+                list.append(empty);
+                return;
+            }
+            currentItems.forEach((item, idx) => {
+                const li = document.createElement('li');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `quick-jump-item${idx === activeIndex ? ' is-active' : ''}`;
+                const title = document.createElement('span');
+                title.className = 'quick-jump-label';
+                title.textContent = item.label;
+                const hint = document.createElement('span');
+                hint.className = 'quick-jump-hint';
+                hint.textContent = item.hint;
+                btn.append(title, hint);
+                btn.addEventListener('click', () => runItem(item));
+                li.append(btn);
+                list.append(li);
+            });
+        };
+
+        const open = () => {
+            modal.style.display = 'flex';
+            input.value = '';
+            render('');
+            window.setTimeout(() => input.focus(), 10);
+        };
+
+        if (trigger) trigger.addEventListener('click', open);
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        input.addEventListener('input', () => render(input.value));
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { close(); return; }
+            if (!currentItems.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeIndex = (activeIndex + (e.key === 'ArrowDown' ? 1 : -1) + currentItems.length) % currentItems.length;
+                list.querySelectorAll('.quick-jump-item').forEach((el, idx) => el.classList.toggle('is-active', idx === activeIndex));
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                runItem(currentItems[activeIndex]);
+            }
+        });
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                if (modal.style.display === 'flex') close();
+                else open();
+            } else if (e.key === 'Escape' && modal.style.display === 'flex') {
+                close();
+            }
+        });
     }
 
     hideSettingsPages() {
