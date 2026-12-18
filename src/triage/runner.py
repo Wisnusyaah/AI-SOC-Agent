@@ -207,6 +207,7 @@ class TriageRunner:
         return {
             "mcp_client": client,
             "system_prompt": system_prompt,
+            "temperature": 0.0,
             "max_tool_iterations": self.max_tool_iterations,
             "tool_result_chars": self.tool_result_chars,
             "trace_chars": self.trace_chars,

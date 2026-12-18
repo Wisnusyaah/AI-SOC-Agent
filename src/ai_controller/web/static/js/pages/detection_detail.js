@@ -132,7 +132,7 @@ class DetectionDetail {
         if (history.length) {
             const list = this.node('ul', 'det-history');
             history.forEach((old) => {
-                list.append(this.node('li', null, `${DET_VERDICT_LABEL[old.verdict] || old.verdict}, ${detConfidence(old)} · ${detWhen(old.created_at)}`));
+                list.append(this.node('li', null, `${DET_VERDICT_LABEL[old.verdict] || old.verdict}, ${detEvidenceCoverage(old)} · ${detWhen(old.created_at)}`));
             });
             host.append(this.section('Earlier findings', list));
         }
@@ -148,7 +148,7 @@ class DetectionDetail {
         ring.append(this.node('span', null, `${finding.percent || 0}%`));
         const words = this.node('div');
         words.append(this.node('strong', 'det-verdict-name', DET_VERDICT_LABEL[finding.verdict] || finding.verdict));
-        words.append(this.node('p', 'det-verdict-count', detConfidence(finding)));
+        words.append(this.node('p', 'det-verdict-count', detEvidenceCoverage(finding)));
         row.append(ring, words);
         card.append(row, this.section('Ringkasan', this.node('p', 'det-text', finding.summary)));
         if (finding.verdict_note) card.append(this.node('p', 'det-warning', finding.verdict_note));
@@ -288,7 +288,7 @@ class DetectionDetail {
 
         const finding = detail.finding;
         const repeats = detail.repeats && detail.repeats.count ? `repeated ${detail.repeats.count} more time(s)` : '';
-        line('Agent:', finding ? `${DET_VERDICT_LABEL[finding.verdict] || finding.verdict}, ${detConfidence(finding)}` : 'not triaged yet', repeats);
+        line('Agent:', finding ? `${DET_VERDICT_LABEL[finding.verdict] || finding.verdict}, ${detEvidenceCoverage(finding)}` : 'not triaged yet', repeats);
         return list;
     }
 

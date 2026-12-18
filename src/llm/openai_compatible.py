@@ -543,6 +543,9 @@ class OpenAICompatibleProvider(LLMProvider):
                     "model": model,
                     "messages": messages,
                 }
+                temperature = kwargs.get("temperature")
+                if isinstance(temperature, (int, float)) and not isinstance(temperature, bool):
+                    payload["temperature"] = temperature
                 if openai_tools:
                     payload["tools"] = openai_tools
                     payload["tool_choice"] = "auto"

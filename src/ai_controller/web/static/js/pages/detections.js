@@ -34,7 +34,7 @@ const DET_CHECK_STATE = {
     unverified: ['!', 'kutipan tidak ditemukan'],
     unknown: ['–', 'tidak ada data'],
 };
-const DET_PERCENT_HELP = 'Persentase menghitung cek yang kutipan buktinya ditemukan di data. Itu bukan jaminan verdictnya benar.';
+const DET_PERCENT_HELP = 'Cakupan bukti menghitung cek yang kutipannya ditemukan di data. Ini bukan confidence atau jaminan verdictnya benar.';
 const DET_PAGE_SIZE = 50;
 const DET_REFRESH_MS = 8000;
 const DET_SEARCH_DELAY_MS = 300;
@@ -51,10 +51,10 @@ function detWords(value) {
     return String(value || '').replace(/_/g, ' ');
 }
 
-/* Findings with checks carry a percentage computed from quotes; older ones only a word from the model. */
-function detConfidence(finding) {
-    if (finding.percent != null) return `Keyakinan ${finding.percent}% (${finding.checks_answered} dari ${finding.checks_total} cek)`;
-    return `${finding.confidence} confidence`;
+/* This measures verified quote coverage, not confidence that the verdict is correct. */
+function detEvidenceCoverage(finding) {
+    if (finding.percent != null) return `Cakupan bukti ${finding.percent}% (${finding.checks_answered} dari ${finding.checks_total} cek terverifikasi)`;
+    return 'Cakupan bukti tidak tersedia';
 }
 
 class DetectionsManager {
@@ -341,8 +341,8 @@ class DetectionsManager {
             cell.append(this.node('span', waiting ? `det-flag${item.state === 'failed' ? '' : ' is-ok'}` : 'det-conf', waiting ? item.state : 'Not triaged'));
             return cell;
         }
-        const confidence = finding.percent != null ? `${finding.percent}%` : finding.confidence;
-        cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', confidence));
+        const coverage = finding.percent != null ? `Bukti ${finding.percent}%` : 'Bukti —';
+        cell.append(this.verdictBadge(finding.verdict), this.node('span', 'det-conf', coverage));
         if (finding.checks_total) cell.append(this.meter(finding.checks_answered || 0, finding.checks_total));
         if (finding.agreement === 'differs') cell.append(this.node('span', 'det-flag', 'differs from analyst'));
         if (finding.agreement === 'agree') cell.append(this.node('span', 'det-flag is-ok', 'agrees with analyst'));

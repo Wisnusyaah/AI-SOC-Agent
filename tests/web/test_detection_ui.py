@@ -80,9 +80,9 @@ def test_colours_come_from_theme_tokens():
 def test_the_assessment_view_is_wired():
     for marker in (
         "checks_total", "verdict_note", "assessment", "what_happened", "authorization", "impact", "unknowns",
-        "extra_findings", "skill_hash", "percent", "Keyakinan", "Assessment", "Apa yang terjadi", "Izin", "Dampak",
+        "extra_findings", "skill_hash", "percent", "Cakupan bukti", "Assessment", "Apa yang terjadi", "Izin", "Dampak",
         "Belum diketahui", "terbukti", "kutipan tidak ditemukan", "tidak ada data", "wajib", "Temuan lain", "Rekomendasi",
-        "Persentase menghitung cek yang kutipan buktinya ditemukan di data. Itu bukan jaminan verdictnya benar.",
+        "Ini bukan confidence atau jaminan verdictnya benar.",
     ):
         assert marker in DETECTIONS_JS, marker
 

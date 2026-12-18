@@ -323,11 +323,11 @@ async def test_edits_to_a_skill_apply_to_the_next_job(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_the_tool_limit_is_passed_and_no_temperature():
+async def test_triage_uses_deterministic_sampling_and_the_configured_tool_limit():
     provider = FakeProvider(ok(answer()))
     await TriageRunner(provider, mcp_client=InnerClient(), tool_result_chars=8000).run(DETECTION)
     assert provider.calls[0]["tool_result_chars"] == 20000
-    assert "temperature" not in provider.calls[0]
+    assert provider.calls[0]["temperature"] == 0.0
 
 
 @pytest.mark.asyncio

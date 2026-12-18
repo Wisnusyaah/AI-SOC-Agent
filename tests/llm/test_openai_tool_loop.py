@@ -142,7 +142,7 @@ def test_complete_records_thinking_and_mcp_trace(monkeypatch):
         {"base_url": "http://webui:8080/", "model": "m", "mcp_server_id": "samigpt-mcp"},
     )
 
-    result = asyncio.run(provider.complete("Is 1.1.1.1 malicious?", mcp_client=mcp))
+    result = asyncio.run(provider.complete("Is 1.1.1.1 malicious?", mcp_client=mcp, temperature=0.0))
 
     assert result.success
     assert result.text == "1.1.1.1 is not malicious."
@@ -156,6 +156,8 @@ def test_complete_records_thinking_and_mcp_trace(monkeypatch):
     assert result.trace[2]["arguments"] == {"ip": "1.1.1.1"}
     assert "malicious" in result.trace[2]["result"]
     assert result.to_output_dict()["trace"][2]["name"] == "get_ip_address_report"
+    chat_calls = [call for call in recorder.calls if call["url"].endswith("/api/v1/chat/completions")]
+    assert all(call["json"]["temperature"] == 0.0 for call in chat_calls)
 
 
 def test_complete_emits_trace_before_the_final_answer(monkeypatch):
