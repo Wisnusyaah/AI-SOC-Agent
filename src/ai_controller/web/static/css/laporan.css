@@ -1,4 +1,29 @@
-/* The Alert Reports page: one clean hairline row per saved report. */
+/* The Alert Reports page: searchable hairline list of saved draft reports. */
+
+.laporan-toolbar {
+    margin-bottom: 2px;
+}
+
+.laporan-count {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.laporan-search {
+    width: min(100%, 280px);
+}
+
+.laporan-no-match {
+    margin: 0;
+    padding: 20px 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+}
 
 .laporan-list {
     list-style: none;
@@ -17,11 +42,12 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    transition: border-color 140ms ease;
+    transition: border-color 140ms ease, background 140ms ease;
 }
 
 .laporan-row:hover {
     border-color: var(--color-active);
+    background: var(--color-elevated);
 }
 
 .laporan-main {
@@ -29,8 +55,71 @@
     min-width: 0;
 }
 
+.laporan-row-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.laporan-sev {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.laporan-sev::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    flex: none;
+}
+
+.laporan-sev.is-critical {
+    border-color: color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+.laporan-sev.is-critical::before { background: var(--color-danger); }
+
+.laporan-sev.is-high {
+    border-color: color-mix(in srgb, var(--color-high) 35%, var(--color-border));
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+}
+.laporan-sev.is-high::before { background: var(--color-high); }
+
+.laporan-sev.is-medium {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+}
+.laporan-sev.is-medium::before { background: var(--color-warning); }
+
+.laporan-sev.is-low,
+.laporan-sev.is-informational {
+    border-color: var(--color-info-border);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+}
+.laporan-sev.is-low::before,
+.laporan-sev.is-informational::before { background: var(--color-info); }
+
 .laporan-title {
     display: block;
+    min-width: 0;
     font-size: 13.5px;
     font-weight: 500;
     color: var(--color-text-strong);
@@ -40,9 +129,10 @@
 }
 
 .laporan-meta {
-    margin-top: 3px;
+    margin-top: 4px;
     font-size: 12px;
     color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .laporan-actions {
@@ -53,4 +143,22 @@
 
 .laporan-actions a {
     text-decoration: none;
+}
+
+.laporan-delete:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-danger) 38%, var(--color-border));
+    color: var(--color-danger-text);
+    background: var(--color-danger-bg);
+}
+
+@media (max-width: 680px) {
+    .laporan-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .laporan-actions {
+        justify-content: flex-end;
+    }
 }

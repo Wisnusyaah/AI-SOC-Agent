@@ -69,7 +69,7 @@ class TriageManager {
         this.loading = true;
         const body = this.el('triage-body');
         if (body) body.setAttribute('aria-busy', 'true');
-        if (!quiet && !this.summary) this.setStatus('Memuat triase…');
+        if (!quiet && !this.summary) this.setStatus('Loading triage…');
         try {
             const api = this.controller.api;
             const [summary, store, service, jobs] = await Promise.all([
@@ -89,7 +89,7 @@ class TriageManager {
             this.clearStatus();
             this.render();
             const stamp = this.el('triage-updated');
-            if (stamp) stamp.textContent = `Diperbarui ${new Date().toLocaleTimeString()}`;
+            if (stamp) stamp.textContent = `Updated ${new Date().toLocaleTimeString()}`;
         } finally {
             this.loading = false;
             if (body) body.setAttribute('aria-busy', 'false');
@@ -120,7 +120,7 @@ class TriageManager {
     renderControls() {
         const service = this.service;
         const queued = (((this.summary || {}).jobs || {}).states || {}).queued || 0;
-        const stateLabel = { running: 'Berjalan', stopping: 'Menghentikan…', stopped: 'Berhenti' };
+        const stateLabel = { running: 'Running', stopping: 'Stopping…', stopped: 'Stopped' };
 
         const apply = (part, info, settingIds) => {
             const data = (service && service[part]) || { state: 'stopped' };
@@ -133,18 +133,18 @@ class TriageManager {
             const led = this.el(`triage-${part}-led`);
             if (led) led.className = `triage-led-dot is-${failed ? 'error' : state}`;
             const stateText = this.el(`triage-${part}-state`);
-            if (stateText) stateText.textContent = failed ? 'Tidak aktif / perlu perhatian'
-                : state === 'stopped' && enabled ? 'Service worker tidak aktif'
-                    : stateLabel[state] || 'Status tidak diketahui';
+            if (stateText) stateText.textContent = failed ? 'Inactive / needs attention'
+                : state === 'stopped' && enabled ? 'Worker service not running'
+                    : stateLabel[state] || 'Unknown status';
             const indicator = this.el(`triage-${part}-toggle`);
             if (indicator) {
                 indicator.className = `triage-switch${enabled ? ' is-on' : ''}${state === 'stopping' ? ' is-stopping' : ''}`;
                 indicator.disabled = !service || !service.controls || this.controlling.has(part) || Boolean(data.disabled);
                 indicator.setAttribute('aria-pressed', String(enabled));
-                indicator.setAttribute('aria-label', `${enabled ? 'Nonaktifkan' : 'Aktifkan'} ${part}`);
+                indicator.setAttribute('aria-label', `${enabled ? 'Disable' : 'Enable'} ${part}`);
                 indicator.replaceChildren(
                     this.node('span', 'triage-switch-track'),
-                    this.node('span', 'triage-switch-label', state === 'stopping' ? 'Menunggu' : enabled ? 'Aktif' : 'Nonaktif'),
+                    this.node('span', 'triage-switch-label', state === 'stopping' ? 'Stopping' : enabled ? 'On' : 'Off'),
                 );
             }
             settingIds.forEach(([id, key, show, controlKey = key]) => {
@@ -166,24 +166,24 @@ class TriageManager {
             });
             const infoEl = this.el(`triage-${part}-info`);
             if (infoEl) {
-                infoEl.textContent = !service ? 'Status worker eksternal belum tersedia.' : info(data, state);
+                infoEl.textContent = !service ? 'External worker status is not available yet.' : info(data, state);
                 infoEl.classList.toggle('is-warning', failed);
                 infoEl.classList.toggle('is-error', failed);
             }
         };
 
         apply('poller', (data, state) => {
-            if (data.disabled) return 'Poller nonaktif pada konfigurasi worker.';
-            if (data.error) return `Polling bermasalah: ${data.error}`;
-            if (state === 'stopping') return 'Menyelesaikan polling yang sedang berjalan…';
-            if (service && service.controls && !service.controls.poller_enabled) return 'Poller dimatikan dari kontrol Triage.';
-            if (state === 'stopped') return 'Poller tidak aktif; periksa service worker.';
-            const scope = `${data.include_closed ? ' Termasuk alert closed.' : ''} Maksimal ${data.max_alerts || 200} per poll.`;
+            if (data.disabled) return 'Poller is disabled in worker configuration.';
+            if (data.error) return `Polling error: ${data.error}`;
+            if (state === 'stopping') return 'Finishing the current poll…';
+            if (service && service.controls && !service.controls.poller_enabled) return 'Poller is turned off from Triage controls.';
+            if (state === 'stopped') return 'Poller is inactive; check the worker service.';
+            const scope = `${data.include_closed ? ' Includes closed alerts.' : ''} Up to ${data.max_alerts || 200} per poll.`;
             const last = data.last_poll;
-            if (!last) return 'Menunggu polling pertama…';
-            if (last.leader === false) return 'Proses lain sedang melakukan polling; poller ini menunggu.';
-            if (last.error) return `Polling terakhir gagal, akan dicoba lagi: ${last.error}`;
-            return `Poll terakhir ${triageWhen(data.last_poll_at)}: ${last.new} baru, ${last.duplicates} duplikat, ${last.queued} diteruskan.${scope}`;
+            if (!last) return 'Waiting for first poll…';
+            if (last.leader === false) return 'Another process is polling; this poller is standing by.';
+            if (last.error) return `Last poll failed and will retry: ${last.error}`;
+            return `Last poll ${triageWhen(data.last_poll_at)}: ${last.new} new, ${last.duplicates} duplicates, ${last.queued} queued.${scope}`;
         }, [
             ['triage-interval', 'interval_seconds', (value) => String(Number(value)), 'poll_interval_seconds'],
             ['triage-hours', 'hours_back'],
@@ -192,15 +192,15 @@ class TriageManager {
         ]);
 
         apply('worker', (data, state) => {
-            const counts = `Selesai ${data.processed || 0}, gagal ${data.failed || 0}.`;
-            if (data.error) return `Worker tidak aktif: ${data.error}`;
+            const counts = `Done ${data.processed || 0}, failed ${data.failed || 0}.`;
+            if (data.error) return `Worker inactive: ${data.error}`;
             if (state === 'stopped' && service && service.controls && !service.controls.worker_enabled) {
-                return 'Worker dimatikan dari kontrol Triage; job baru tetap mengantre.';
+                return 'Worker is turned off from Triage controls; new jobs remain queued.';
             }
-            if (state === 'stopped') return 'Proses worker tidak berjalan. Jalankan ulang python app.py (atau service triage-worker di Docker).';
+            if (state === 'stopped') return 'Worker process is not running. Start python app.py (or the triage-worker service in Docker).';
             const now = (data.running || []).length;
-            if (state === 'stopping') return `Menyelesaikan ${now} alert yang berjalan sebelum berhenti. ${counts}`;
-            return now ? `Memproses ${now} alert. ${counts}` : `Idle, tidak ada alert dalam antrean. ${counts}`;
+            if (state === 'stopping') return `Finishing ${now} running alert(s) before stopping. ${counts}`;
+            return now ? `Processing ${now} alert(s). ${counts}` : `Idle, no alerts queued. ${counts}`;
         }, [
             ['triage-concurrency', 'concurrency'],
             ['triage-ngsiem-window', 'ngsiem_max_window_hours'],
@@ -211,7 +211,7 @@ class TriageManager {
             const workerState = service && service.worker ? service.worker.state : 'stopped';
             const show = Boolean(service) && queued > 0 && workerState === 'stopped';
             held.hidden = !show;
-            held.textContent = show ? `${queued} alert menunggu di antrean. Triase berjalan setelah worker aktif.` : '';
+            held.textContent = show ? `${queued} alert(s) waiting in the queue. Triage starts when the worker is turned on.` : '';
         }
 
         const pipelineState = this.el('triage-pipeline-state');
@@ -219,10 +219,10 @@ class TriageManager {
             const pollerActive = Boolean(service && service.poller && ['running', 'stopping'].includes(service.poller.state));
             const workerActive = Boolean(service && service.worker && ['running', 'stopping'].includes(service.worker.state));
             const activeCount = Number(pollerActive) + Number(workerActive);
-            const label = !service ? 'Status tidak tersedia'
-                : activeCount === 2 ? 'Pipeline aktif'
-                    : pollerActive ? 'Poller aktif'
-                        : workerActive ? 'Worker aktif' : 'Pipeline nonaktif';
+            const label = !service ? 'Status unavailable'
+                : activeCount === 2 ? 'Pipeline active'
+                    : pollerActive ? 'Poller active'
+                        : workerActive ? 'Worker active' : 'Pipeline inactive';
             pipelineState.className = `triage-pipeline-status ${activeCount ? 'is-running' : service ? 'is-stopped' : 'is-unknown'}`;
             const text = pipelineState.querySelector('span:last-child');
             if (text && text.textContent !== label) text.textContent = label;
@@ -233,7 +233,7 @@ class TriageManager {
         if (this.controlling.has(part)) return;
         const controls = this.service && this.service.controls;
         if (!controls) {
-            this.fail('Status kontrol belum tersedia. Muat ulang halaman Triage.');
+            this.fail('Control state is not available yet. Reload the Triage page.');
             return;
         }
         const enabled = Boolean(controls[`${part}_enabled`]);
@@ -243,13 +243,13 @@ class TriageManager {
         try {
             const result = await this.controller.api.controlTriage(part, action);
             if (!result || result.success === false || !result.controls) {
-                throw new Error((result && (result.error || result.detail)) || `Tidak dapat mengubah status ${part}.`);
+                throw new Error((result && (result.error || result.detail)) || `Could not update ${part} state.`);
             }
             this.service.controls = result.controls;
             this.renderControls();
-            this.setStatus(`${part === 'poller' ? 'Poller' : 'Worker'} ${result.controls[`${part}_enabled`] ? 'diaktifkan' : 'dimatikan'}.`);
+            this.setStatus(`${part === 'poller' ? 'Poller' : 'Worker'} ${result.controls[`${part}_enabled`] ? 'enabled' : 'disabled'}.`);
         } catch (error) {
-            this.fail(error.message || `Tidak dapat mengubah status ${part}.`);
+            this.fail(error.message || `Could not update ${part} state.`);
         } finally {
             this.controlling.delete(part);
             this.renderControls();
@@ -260,7 +260,7 @@ class TriageManager {
         if (this.savingSettings) return;
         const controls = this.service && this.service.controls;
         if (!controls) {
-            this.fail('Status pengaturan belum tersedia. Muat ulang halaman Triage.');
+            this.fail('Settings state is not available yet. Reload the Triage page.');
             return;
         }
         const settings = {
@@ -277,13 +277,13 @@ class TriageManager {
         try {
             const result = await this.controller.api.updateTriageSettings(settings);
             if (!result || result.success === false || !result.controls) {
-                throw new Error((result && (result.error || result.detail)) || 'Tidak dapat menyimpan pengaturan triase.');
+                throw new Error((result && (result.error || result.detail)) || 'Could not save triage settings.');
             }
             this.service.controls = result.controls;
             this.renderControls();
-            this.setStatus('Pengaturan disimpan; worker menerapkannya.');
+            this.setStatus('Settings saved; the worker will apply them.');
         } catch (error) {
-            this.fail(error.message || 'Tidak dapat menyimpan pengaturan triase.');
+            this.fail(error.message || 'Could not save triage settings.');
         } finally {
             this.savingSettings = false;
             this.renderControls();
@@ -303,11 +303,11 @@ class TriageManager {
         const jobs = (this.summary && this.summary.jobs && this.summary.jobs.states) || {};
         const states = (this.store && this.store.states) || {};
         const steps = [
-            ['alerts', 'Alert masuk', this.store ? this.store.total : null, `${(this.store && this.store.duplicates_folded) || 0} duplikat digabung`],
-            ['queued', 'Antrian', jobs.queued || 0, jobs.queued ? 'menunggu worker' : 'tidak ada yang menunggu'],
-            ['running', 'Diproses', jobs.running || 0, jobs.running ? 'sedang dianalisis' : 'idle'],
-            ['findings', 'Temuan', jobs.succeeded || 0, 'analisis selesai'],
-            ['failed', 'Gagal', jobs.failed || 0, jobs.failed ? 'perlu diperiksa' : 'tidak ada'],
+            ['alerts', 'Alerts ingested', this.store ? this.store.total : null, `${(this.store && this.store.duplicates_folded) || 0} duplicates folded`],
+            ['queued', 'Queued', jobs.queued || 0, jobs.queued ? 'waiting for worker' : 'none waiting'],
+            ['running', 'Running', jobs.running || 0, jobs.running ? 'analyzing now' : 'idle'],
+            ['findings', 'Triaged', jobs.succeeded || 0, 'analysis finished'],
+            ['failed', 'Failed', jobs.failed || 0, jobs.failed ? 'needs review' : 'none'],
         ];
         host.replaceChildren();
         steps.forEach(([key, label, value, hint]) => {
@@ -327,7 +327,7 @@ class TriageManager {
         // Detections missed between ingestion and queueing are recovered by the worker scheduler.
         const waiting = states.new || 0;
         if (waiting) {
-            const note = this.node('p', 'page-note triage-note', `${waiting} detection tersimpan belum masuk antrean; scheduler worker akan memulihkannya.`);
+            const note = this.node('p', 'page-note triage-note', `${waiting} stored detection(s) not yet queued; the worker scheduler will recover them.`);
             host.append(note);
         }
     }
@@ -351,9 +351,9 @@ class TriageManager {
         const activeCount = this.jobs.filter((j) => j.state === 'queued' || j.state === 'running').length;
         const failedCount = this.jobs.filter((j) => j.state === 'failed').length;
         [
-            ['all', `Semua (${total})`],
-            ['active', `Antri / Diproses (${activeCount})`],
-            ['failed', `Gagal (${failedCount})`],
+            ['all', `All (${total})`],
+            ['active', `Queued / Running (${activeCount})`],
+            ['failed', `Failed (${failedCount})`],
         ].forEach(([id, label]) => {
             const btn = this.node('button', `triage-filter-tab${this.stateFilter === id ? ' is-active' : ''}`, label);
             btn.type = 'button';
@@ -378,7 +378,7 @@ class TriageManager {
             const hasFailed = this.jobs.some((j) => j.state === 'failed');
             footer.hidden = !hasFailed;
             footer.textContent = hasFailed
-                ? 'Klik Buka pada baris yang gagal untuk melihat detail alert dan menjalankan ulang triase di halaman Detection.'
+                ? 'Click Open on a failed row to inspect the alert and retry it on the Detection page.'
                 : '';
         }
     }
@@ -391,25 +391,25 @@ class TriageManager {
             return true;
         });
         if (!this.jobs.length) {
-            host.append(this.node('p', 'triage-empty', 'Belum ada triase yang menunggu atau gagal.'));
+            host.append(this.node('p', 'triage-empty', 'No queued or failed triage jobs.'));
             return;
         }
         if (!rows.length) {
-            host.append(this.node('p', 'triage-empty', 'Tidak ada antrian pada filter ini.'));
+            host.append(this.node('p', 'triage-empty', 'No queue entries match this filter.'));
             return;
         }
         const wrap = this.node('div', 'page-table-wrap');
         const table = this.node('table', 'page-table');
         const head = document.createElement('thead');
         const headRow = document.createElement('tr');
-        ['Status', 'Detection', 'Percobaan', 'Sejak', 'Error terakhir', ''].forEach((label) => {
+        ['Status', 'Detection', 'Attempts', 'Since', 'Last error', ''].forEach((label) => {
             const cell = this.node('th', null, label);
             cell.scope = 'col';
             headRow.append(cell);
         });
         head.append(headRow);
         const body = document.createElement('tbody');
-        const stateLabels = { queued: 'Antri', running: 'Diproses', failed: 'Gagal', succeeded: 'Selesai' };
+        const stateLabels = { queued: 'Queued', running: 'Running', failed: 'Failed', succeeded: 'Done' };
         rows.forEach((job) => {
             const line = this.node('tr', 'triage-job-row');
             const state = this.node('td');
@@ -420,9 +420,9 @@ class TriageManager {
             idCell.append(idCode);
             const attempts = this.node('td', 'num', `${job.attempts}/${job.max_attempts}`);
             const since = this.node('td', 'num', triageWhen(job.finished_at || job.started_at || job.created_at));
-            const error = this.node('td', 'triage-error-cell', job.last_error || (job.state === 'queued' ? 'menunggu worker' : '—'));
+            const error = this.node('td', 'triage-error-cell', job.last_error || (job.state === 'queued' ? 'waiting for worker' : '—'));
             const actionCell = this.node('td', 'triage-action-cell');
-            const openBtn = this.node('button', 'btn btn-secondary btn-sm', 'Buka');
+            const openBtn = this.node('button', 'btn btn-secondary btn-sm', 'Open');
             openBtn.type = 'button';
             openBtn.addEventListener('click', () => this.openDetection(job.detection_id));
             actionCell.append(openBtn);

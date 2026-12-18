@@ -209,7 +209,7 @@ class DetectionDetail {
         report.href = detReportUrl(detail.id);
         report.target = '_blank';
         report.rel = 'noopener';
-        actions.append(report);
+        actions.append(report, this.investigateButton(detail));
 
         if (detail.finding) {
             actions.append(this.triageAgainButton(detail, 'Triage again'));
@@ -242,13 +242,29 @@ class DetectionDetail {
         report.href = detReportUrl(detail.id);
         report.target = '_blank';
         report.rel = 'noopener';
-        actions.append(report);
+        actions.append(report, this.investigateButton(detail));
         if (detail.finding) actions.append(this.triageAgainButton(detail, 'Triage again'));
         head.append(actions);
         if (detail.duplicate_of) {
             head.append(this.node('p', 'det-note', `This alert repeats ${detail.duplicate_of}. It is never triaged on its own.`));
         }
         return head;
+    }
+
+    investigateButton(detail) {
+        const button = this.node('button', 'btn btn-secondary btn-sm det-investigate', 'Investigate');
+        button.type = 'button';
+        button.title = 'Open a new Session pre-filled with this alert context';
+        button.addEventListener('click', async () => {
+            if (!this.page.controller || typeof this.page.controller.investigateDetection !== 'function') return;
+            button.disabled = true;
+            try {
+                await this.page.controller.investigateDetection(detail);
+            } finally {
+                button.disabled = false;
+            }
+        });
+        return button;
     }
 
     tabCount(id, detail) {

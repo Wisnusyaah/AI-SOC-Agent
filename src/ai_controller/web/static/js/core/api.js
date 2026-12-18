@@ -446,10 +446,12 @@ class APIClient {
         }
     }
 
-    async getDetections({ filter = 'all', q = '', limit = 50, offset = 0 } = {}) {
+    async getDetections({ filter = 'all', q = '', severity = '', falconStatus = '', limit = 50, offset = 0 } = {}) {
         try {
             const params = new URLSearchParams({ filter, limit: String(limit), offset: String(offset) });
             if (q) params.set('q', q);
+            if (severity) params.set('severity', severity);
+            if (falconStatus) params.set('falcon_status', falconStatus);
             return await this.request(`/api/detections?${params.toString()}`);
         } catch (error) {
             return { success: false, error: error.message, detections: [] };

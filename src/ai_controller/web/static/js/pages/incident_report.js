@@ -163,7 +163,7 @@ class IncidentReportPage {
         this.dirty = false;
         if (this.timer !== null) this.timers.clear(this.timer);
         this.timer = null;
-        for (const id of ['report-sheet', 'report-print', 'report-redo', 'report-delete']) this.el(id).hidden = true;
+        for (const id of ['report-sheet', 'report-print', 'report-copy', 'report-redo', 'report-delete']) this.el(id).hidden = true;
         this.saveState('');
         this.el('report-heading').textContent = 'Draft alert report';
         this.status('Report deleted.');
@@ -217,6 +217,54 @@ class IncidentReportPage {
         this.api.saveOnLeave(this.reportId, JSON.parse(JSON.stringify(this.collect())));
     }
 
+    // -- copying the draft as plain text -----------------------------------------------
+    toPlainText() {
+        const report = this.collect();
+        if (!report) return '';
+        const lines = [report.title || 'Draft alert report'];
+        if (report.notice) lines.push('', report.notice);
+        (report.sections || []).forEach((section) => {
+            lines.push('', `${section.number}. ${section.title}`);
+            (section.blocks || []).forEach((block) => {
+                if (block.type === 'list') {
+                    (block.items || []).forEach((item) => lines.push(`- ${item}`));
+                } else if (block.type === 'table') {
+                    if (Array.isArray(block.head) && block.head.length) {
+                        lines.push(block.head.join(' | '));
+                    }
+                    (block.rows || []).forEach((cells) => lines.push(cells.join(' | ')));
+                } else if (block.text) {
+                    lines.push(block.text);
+                }
+            });
+        });
+        return lines.join('\n').trim();
+    }
+
+    async copyText() {
+        const text = this.toPlainText();
+        if (!text) return;
+        const button = this.el('report-copy');
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const area = this.doc.createElement('textarea');
+                area.value = text;
+                this.doc.body.appendChild(area);
+                area.select();
+                this.doc.execCommand('copy');
+                area.remove();
+            }
+            if (button) {
+                button.textContent = 'Copied';
+                setTimeout(() => { button.textContent = 'Copy text'; }, 1600);
+            }
+        } catch (error) {
+            this.status('Could not copy the report to the clipboard.', true);
+        }
+    }
+
     // -- showing the report ------------------------------------------------------------
     block(block) {
         if (block.type === 'list') {
@@ -265,6 +313,8 @@ class IncidentReportPage {
         this.el('report-heading').textContent = report.title;
         this.el('report-sheet').hidden = false;
         this.el('report-print').hidden = false;
+        const copy = this.el('report-copy');
+        if (copy) copy.hidden = false;
         this.el('report-delete').hidden = !this.reportId;
         const redo = this.el('report-redo');
         redo.href = this.redoUrl();
@@ -304,6 +354,8 @@ if (typeof window !== 'undefined') {
         onSaved: (id) => window.history.replaceState(null, '', `/report?id=${encodeURIComponent(id)}`),
     });
     document.getElementById('report-make').addEventListener('click', () => page.generate());
+    const copyBtn = document.getElementById('report-copy');
+    if (copyBtn) copyBtn.addEventListener('click', () => page.copyText());
     document.getElementById('report-print').addEventListener('click', () => window.print());
     document.getElementById('report-delete').addEventListener('click', () => page.remove());
     window.addEventListener('pagehide', () => page.flush());

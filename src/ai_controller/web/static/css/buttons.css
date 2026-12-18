@@ -55,6 +55,10 @@
     cursor: not-allowed;
 }
 
+.btn[hidden] {
+    display: none;
+}
+
 .btn-sm {
     padding: 5px 11px;
     font-size: 12px;

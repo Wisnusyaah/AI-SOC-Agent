@@ -63,18 +63,19 @@
     flex: 1 1 160px;
     min-width: 88px;
     max-width: 220px;
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 12px 12px 0 0;
+    height: 32px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     cursor: pointer;
     position: relative;
     z-index: 0;
-    transition: background 0.12s ease, opacity 0.12s ease, max-width 0.12s ease;
+    transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease, max-width 0.12s ease;
 }
 
 .session-tab:not(.active) + .session-tab:not(.active)::before {
@@ -99,11 +100,13 @@
 
 .session-tab.active {
     background: var(--session-tab-active);
+    border-color: var(--color-border);
     color: var(--color-text-strong);
+    font-weight: 500;
     z-index: 1;
     margin-bottom: -1px;
     padding-bottom: 1px;
-    height: 35px;
+    height: 33px;
 }
 
 .session-tab:focus-visible,

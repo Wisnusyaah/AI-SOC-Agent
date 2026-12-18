@@ -528,9 +528,9 @@
 }
 
 .triage-filter-tab.is-active {
-    background: var(--color-surface);
-    border-color: var(--color-border);
-    color: var(--color-text-strong);
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-text-inverse);
 }
 
 .triage-list {

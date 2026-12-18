@@ -58,6 +58,14 @@ def test_filter_and_search_are_applied_by_the_server(tmp_path):
     assert [row["id"] for row in untriaged["detections"]] == ["d2"]
     found = client.get("/api/detections", params={"q": "fin-ws"}).json()
     assert [row["id"] for row in found["detections"]] == ["cid:ind:aid:1001"]
+    low = client.get("/api/detections", params={"severity": "low"}).json()
+    assert [row["id"] for row in low["detections"]] == ["d2"]
+    high_plus = client.get("/api/detections", params={"severity": "high_plus"}).json()
+    assert [row["id"] for row in high_plus["detections"]] == ["cid:ind:aid:1001"]
+    open_only = client.get("/api/detections", params={"falcon_status": "open"}).json()
+    assert [row["id"] for row in open_only["detections"]] == ["d2"]
+    closed_only = client.get("/api/detections", params={"falcon_status": "closed"}).json()
+    assert [row["id"] for row in closed_only["detections"]] == ["cid:ind:aid:1001"]
 
 
 def test_a_bad_filter_is_400_and_paging_is_validated(tmp_path):

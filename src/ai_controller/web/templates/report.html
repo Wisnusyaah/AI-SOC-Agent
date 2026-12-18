@@ -1,12 +1,26 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="b">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Draft alert report</title>
-    <link rel="stylesheet" href="/static/css/tokens.css?v=3">
-    <link rel="stylesheet" href="/static/css/buttons.css?v=4">
-    <link rel="stylesheet" href="/static/css/report.css?v=3">
+    <script>
+        (function () {
+            var key = 'samigpt.appearance';
+            var mode = 'dark';
+            try {
+                var stored = JSON.parse(localStorage.getItem(key) || '{}');
+                if (stored && (stored.mode === 'light' || stored.mode === 'b')) {
+                    mode = 'light';
+                }
+            } catch (e) {}
+            document.documentElement.setAttribute('data-theme', mode);
+            document.documentElement.setAttribute('data-appearance-mode', mode);
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/css/tokens.css?v=6">
+    <link rel="stylesheet" href="/static/css/buttons.css?v=5">
+    <link rel="stylesheet" href="/static/css/report.css?v=5">
 </head>
 <body class="report-page">
     <header class="report-bar">
@@ -14,8 +28,9 @@
         <h1 id="report-heading" class="report-heading">Draft alert report</h1>
         <span id="report-save-state" class="report-save-state" role="status"></span>
         <div class="report-actions">
+            <button type="button" id="report-copy" class="btn btn-secondary btn-sm" hidden>Copy text</button>
             <a id="report-redo" class="btn btn-secondary btn-sm" href="#" hidden>Create again</a>
-            <button type="button" id="report-delete" class="btn btn-secondary btn-sm" hidden>Delete</button>
+            <button type="button" id="report-delete" class="btn btn-secondary btn-sm report-delete-btn" hidden>Delete</button>
             <button type="button" id="report-print" class="btn btn-primary btn-sm" hidden>Save PDF</button>
         </div>
     </header>
@@ -44,6 +59,7 @@
             </td></tr></tbody>
         </table>
     </main>
-    <script src="/static/js/pages/incident_report.js?v=3"></script>
+    <script src="/static/js/core/theme.js?v=5"></script>
+    <script src="/static/js/pages/incident_report.js?v=4"></script>
 </body>
 </html>

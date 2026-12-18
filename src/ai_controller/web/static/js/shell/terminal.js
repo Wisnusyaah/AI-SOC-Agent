@@ -13,12 +13,26 @@ class TerminalRenderer {
     }
 
     _renderThinking(trace, live = false) {
-        const root = document.createElement('div');
+        const root = document.createElement('details');
         root.className = 'thinking-trace';
-        const label = document.createElement('div');
-        label.className = 'thinking-label';
-        label.textContent = 'Thinking';
-        root.appendChild(label);
+        if (live) {
+            root.open = true;
+            root.classList.add('is-live');
+        }
+        const summary = document.createElement('summary');
+        summary.className = 'thinking-label';
+        const toolCount = trace.filter((step) => step && step.kind === 'tool').length;
+        const stepCount = trace.length;
+        const parts = [live ? 'Thinking…' : 'Thinking'];
+        if (toolCount) {
+            parts.push(`${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}`);
+        }
+        parts.push(`${stepCount} ${stepCount === 1 ? 'step' : 'steps'}`);
+        summary.textContent = parts.join(' · ');
+        root.appendChild(summary);
+
+        const body = document.createElement('div');
+        body.className = 'thinking-steps';
         trace.forEach((step, index) => {
             const block = document.createElement('div');
             block.className = 'thinking-step';
@@ -42,9 +56,15 @@ class TerminalRenderer {
                 if (running) {
                     block.classList.add('is-live');
                 }
-                const name = document.createElement('div');
+                const toolCard = document.createElement('details');
+                toolCard.className = 'thinking-tool';
+                if (running) {
+                    toolCard.open = true;
+                }
+                const name = document.createElement('summary');
                 name.className = 'thinking-tool-name';
                 const verb = document.createElement('span');
+                verb.className = `thinking-tool-verb${running ? ' is-running' : ''}`;
                 verb.textContent = running ? 'Running' : 'Tool';
                 name.appendChild(verb);
                 let detail = ` ${step.name || 'unknown'}`;
@@ -55,7 +75,10 @@ class TerminalRenderer {
                     detail += ` · ${step.elapsed}s`;
                 }
                 name.appendChild(document.createTextNode(detail));
-                block.appendChild(name);
+                toolCard.appendChild(name);
+
+                const toolBody = document.createElement('div');
+                toolBody.className = 'thinking-tool-body';
                 const args = document.createElement('pre');
                 args.className = 'thinking-block';
                 try {
@@ -63,16 +86,19 @@ class TerminalRenderer {
                 } catch (_unused) {
                     args.textContent = String(step.arguments || '');
                 }
-                block.appendChild(args);
+                toolBody.appendChild(args);
                 if (step.result) {
                     const result = document.createElement('pre');
                     result.className = 'thinking-block';
                     result.textContent = String(step.result);
-                    block.appendChild(result);
+                    toolBody.appendChild(result);
                 }
+                toolCard.appendChild(toolBody);
+                block.appendChild(toolCard);
             }
-            root.appendChild(block);
+            body.appendChild(block);
         });
+        root.appendChild(body);
         return root;
     }
 
@@ -102,25 +128,34 @@ class TerminalRenderer {
         }
 
         if (text === null && !isDebug) {
-            const pre = document.createElement('pre');
-            pre.textContent = isError
+            const note = document.createElement('div');
+            note.className = 'terminal-plain';
+            note.textContent = isError
                 ? 'An error occurred (no output received)'
                 : 'The model returned an empty reply.';
             if (isError) {
                 resultLine.className = 'terminal-line error';
             }
-            resultLine.appendChild(pre);
+            resultLine.appendChild(note);
             this._appendUsage(resultLine, result, partial);
             return;
         }
         if (text) {
-            const content = this._renderMarkdown(text);
-            if (content) {
-                resultLine.appendChild(content);
-            } else {
+            if (isDebug && !partial) {
                 const pre = document.createElement('pre');
+                pre.className = 'terminal-debug';
                 pre.textContent = text;
                 resultLine.appendChild(pre);
+            } else {
+                const content = this._renderMarkdown(text);
+                if (content) {
+                    resultLine.appendChild(content);
+                } else {
+                    const plain = document.createElement('div');
+                    plain.className = 'terminal-plain';
+                    plain.textContent = text;
+                    resultLine.appendChild(plain);
+                }
             }
             this._appendUsage(resultLine, result, partial);
             return;
@@ -129,9 +164,10 @@ class TerminalRenderer {
             this._appendUsage(resultLine, result, partial);
             return;
         }
-        const pre = document.createElement('pre');
-        pre.textContent = isError ? 'Error (no details returned)' : 'Command completed';
-        resultLine.appendChild(pre);
+        const note = document.createElement('div');
+        note.className = 'terminal-plain';
+        note.textContent = isError ? 'Error (no details returned)' : 'Command completed';
+        resultLine.appendChild(note);
         this._appendUsage(resultLine, result, false);
     }
 
@@ -179,10 +215,11 @@ class TerminalRenderer {
         const hasMarkdown = markdownPatterns.some(pattern => pattern.test(text));
 
         if (!hasMarkdown) {
-            // No markdown detected, return plain text in pre element
-            const pre = document.createElement('pre');
-            pre.textContent = text;
-            return pre;
+            // Plain text reply: readable prose surface with preserved line breaks
+            const plain = document.createElement('div');
+            plain.className = 'terminal-plain';
+            plain.textContent = text;
+            return plain;
         }
 
         // Render markdown
@@ -256,7 +293,16 @@ class TerminalRenderer {
         this.pendingEntries.clear();
         
         if (!session || !session.entries || session.entries.length === 0) {
-            terminal.innerHTML = '<div class="terminal-line output">No commands executed yet.</div>';
+            const empty = document.createElement('div');
+            empty.className = 'terminal-empty';
+            const title = document.createElement('p');
+            title.className = 'terminal-empty-title';
+            title.textContent = 'Ready to investigate';
+            const hint = document.createElement('p');
+            hint.className = 'terminal-empty-hint';
+            hint.textContent = 'Ask about a Falcon detection ID, hostname, process tree, or SHA-256 hash below.';
+            empty.append(title, hint);
+            terminal.replaceChildren(empty);
             return;
         }
         
@@ -290,13 +336,13 @@ class TerminalRenderer {
         const timestampLine = document.createElement('div');
         timestampLine.className = 'terminal-line timestamp';
         const timestamp = new Date(entry.timestamp);
-        timestampLine.textContent = `[${timestamp.toLocaleTimeString()}]`;
+        timestampLine.textContent = timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         terminal.appendChild(timestampLine);
         
         // Command
         const commandLine = document.createElement('div');
         commandLine.className = 'terminal-line command';
-        commandLine.textContent = `> ${entry.command}`;
+        commandLine.textContent = entry.command;
         terminal.appendChild(commandLine);
         
         // Result
@@ -340,14 +386,21 @@ class TerminalRenderer {
         if (!terminal) return null;
 
         const wasPinned = this._isPinnedToBottom(terminal);
+        const empty = terminal.querySelector('.terminal-empty');
+        if (empty) empty.remove();
+
+        const timestampLine = document.createElement('div');
+        timestampLine.className = 'terminal-line timestamp';
+        timestampLine.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        terminal.appendChild(timestampLine);
         
         const commandLine = document.createElement('div');
         commandLine.className = 'terminal-line command';
-        commandLine.textContent = `> ${command}`;
+        commandLine.textContent = command;
         terminal.appendChild(commandLine);
         
         const pendingLine = document.createElement('div');
-        pendingLine.className = 'terminal-line output';
+        pendingLine.className = 'terminal-line output is-pending';
         pendingLine.textContent = 'Executing...';
         pendingLine.id = `pending-${Date.now()}`;
         terminal.appendChild(pendingLine);

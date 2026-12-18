@@ -33,20 +33,86 @@
     font-weight: 600;
 }
 
-/* Filter panel */
+/* Filter panel — 2 clean horizontal rows: verdict chips + search on top, filters + meta below */
 .det-filter-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
+    flex: none;
+    gap: 0;
+    padding: 0;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
+    overflow: hidden;
 }
 
-.det-filter-top:empty { display: none; }
-.det-toolbar { margin: 0; }
-.det-search { min-width: 210px; }
+.det-toolbar {
+    margin: 0;
+    padding: 10px 14px;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.det-toolbar .det-search {
+    margin-left: auto;
+    width: 240px;
+    min-width: 180px;
+    height: 30px;
+    padding: 0 10px;
+}
+
+.det-filter-subbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-elevated);
+}
+
+.det-subfilters {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+.det-filter-select {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.det-filter-select:focus {
+    outline: none;
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-focus) 14%, transparent);
+}
+
+.det-open-toggle {
+    height: 28px;
+    padding: 0 10px;
+    white-space: nowrap;
+}
+
+#detection-bar {
+    display: none;
+}
+
+@media (max-width: 980px) {
+    .det-toolbar .det-search {
+        width: 100%;
+    }
+}
 
 /* Subtle 4px verdict proportion bar */
 .det-bar {
@@ -64,7 +130,7 @@
 .verdict-true_positive { --tone: var(--color-danger); --tone-text: var(--color-danger-text); --tone-bg: var(--color-danger-bg); }
 .verdict-suspicious { --tone: var(--color-high); --tone-text: var(--color-warning-text); --tone-bg: var(--color-warning-bg); }
 .verdict-benign { --tone: var(--color-success); --tone-text: var(--color-success-text); --tone-bg: var(--color-success-bg); }
-.verdict-false_positive { --tone: var(--color-muted-bg); --tone-text: var(--color-text); --tone-bg: var(--color-muted-bg); }
+.verdict-false_positive { --tone: var(--color-text-muted); --tone-text: var(--color-text); --tone-bg: var(--color-muted-bg); }
 .verdict-inconclusive { --tone: var(--color-info); --tone-text: var(--color-info-text); --tone-bg: var(--color-info-bg); }
 
 .det-dot {
@@ -214,8 +280,13 @@
 }
 
 .det-card.is-selected {
-    border-color: var(--color-active);
+    border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
     box-shadow: var(--shadow-sm);
+}
+
+.det-card.is-focused {
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-focus) 18%, transparent);
 }
 
 .det-card-head {
@@ -594,7 +665,7 @@
     right: 6px;
     bottom: 0;
     height: 2px;
-    background: var(--color-text-strong);
+    background: var(--color-accent);
 }
 
 .det-tab-count {
@@ -1279,8 +1350,13 @@
 
 .det-agreement {
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--color-text-muted);
+}
+
+.det-filter-subbar .det-agreement {
+    padding-left: 12px;
+    border-left: 1px solid var(--color-border);
 }
 
 .det-agreement[hidden] { display: none; }

@@ -117,6 +117,8 @@ class DetectionsManager {
     constructor(controller) {
         this.controller = controller;
         this.filter = 'all'; // all | untriaged | a verdict
+        this.severity = ''; // '' | high_plus | critical | high | medium | low | informational
+        this.falconStatus = ''; // '' | open | closed
         this.query = '';
         this.viewMode = detLoadViewMode(); // list (IRIS expandable cards) | split
         this.rows = [];
@@ -124,6 +126,7 @@ class DetectionsManager {
         this.counts = null;
         this.agreement = null;
         this.selectedId = null;
+        this.focusedId = null;
         this.detail = null; // the detail of the selected row, or { error }
         this.timer = null;
         this.searchTimer = null;
@@ -175,10 +178,141 @@ class DetectionsManager {
                     this.load({ quiet: true });
                 }, DET_SEARCH_DELAY_MS);
             });
+            search.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    search.blur();
+                }
+            });
+        }
+        const severitySelect = this.el('detection-severity');
+        if (severitySelect) {
+            severitySelect.addEventListener('change', () => {
+                this.severity = severitySelect.value || '';
+                this.selectedId = null;
+                this.focusedId = null;
+                this.detail = null;
+                this.load({ quiet: true });
+            });
+        }
+        const openOnly = this.el('detection-open-only');
+        if (openOnly) {
+            openOnly.addEventListener('click', () => {
+                this.falconStatus = this.falconStatus === 'open' ? '' : 'open';
+                this.selectedId = null;
+                this.focusedId = null;
+                this.detail = null;
+                this.syncFilterControls();
+                this.load({ quiet: true });
+            });
         }
         const refresh = this.el('detection-refresh');
         if (refresh) refresh.addEventListener('click', () => this.load());
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('keydown', (event) => this.handleKeydown(event));
+        }
         this.syncViewControls();
+        this.syncFilterControls();
+    }
+
+    syncFilterControls() {
+        const severitySelect = this.el('detection-severity');
+        if (severitySelect) severitySelect.value = this.severity || '';
+        const openOnly = this.el('detection-open-only');
+        if (openOnly) {
+            const on = this.falconStatus === 'open';
+            openOnly.className = `btn btn-sm det-open-toggle ${on ? 'btn-primary' : 'btn-secondary'}`;
+            openOnly.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+    }
+
+    openWithFilter({ filter = 'all', severity = '', falconStatus = '' } = {}) {
+        this.filter = filter || 'all';
+        this.severity = severity || '';
+        this.falconStatus = falconStatus || '';
+        this.selectedId = null;
+        this.focusedId = null;
+        this.detail = null;
+        this.syncFilterControls();
+    }
+
+    handleKeydown(event) {
+        if (!this.controller || this.controller.activeSection !== 'detection') return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const modal = document.getElementById('quick-jump-modal');
+        if (modal && modal.style.display === 'flex') return;
+        const target = event.target;
+        const inField = target && (
+            target.tagName === 'INPUT'
+            || target.tagName === 'TEXTAREA'
+            || target.tagName === 'SELECT'
+            || target.isContentEditable
+        );
+        if (inField) return;
+
+        if (event.key === '/') {
+            const search = this.el('detection-filter');
+            if (search) {
+                event.preventDefault();
+                search.focus();
+                search.select();
+            }
+            return;
+        }
+        if (event.key === 'Escape') {
+            if (this.selectedId) {
+                event.preventDefault();
+                this.closeDetail();
+            } else if (this.focusedId) {
+                event.preventDefault();
+                this.focusedId = null;
+                this.renderList();
+            }
+            return;
+        }
+        if (!this.rows.length) return;
+
+        if (event.key === 'ArrowDown' || event.key === 'j') {
+            event.preventDefault();
+            this.moveFocus(1);
+            return;
+        }
+        if (event.key === 'ArrowUp' || event.key === 'k') {
+            event.preventDefault();
+            this.moveFocus(-1);
+            return;
+        }
+        if (event.key === 'Enter' && this.focusedId) {
+            const active = document.activeElement;
+            if (active && active.closest && active.closest('button, a')) return;
+            event.preventDefault();
+            if (this.viewMode === 'list' && this.selectedId === this.focusedId) {
+                this.closeDetail();
+            } else {
+                this.select(this.focusedId);
+            }
+        }
+    }
+
+    moveFocus(delta) {
+        const currentId = this.focusedId || this.selectedId;
+        const idx = currentId ? this.rows.findIndex((row) => row.id === currentId) : -1;
+        const nextIdx = idx === -1
+            ? (delta > 0 ? 0 : this.rows.length - 1)
+            : Math.max(0, Math.min(this.rows.length - 1, idx + delta));
+        const next = this.rows[nextIdx];
+        if (!next) return;
+        this.focusedId = next.id;
+        if (this.viewMode === 'split' || this.selectedId) {
+            this.select(next.id);
+        } else {
+            this.renderList();
+        }
+        const table = this.el('detection-table');
+        if (!table) return;
+        const card = Array.from(table.querySelectorAll('.det-card')).find((el) => el.dataset.detRowId === next.id);
+        if (card && typeof card.scrollIntoView === 'function') {
+            card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
     }
 
     setViewMode(mode) {
@@ -224,7 +358,14 @@ class DetectionsManager {
             // The analyst may pick another alert while this waits: the answer belongs to the one asked for.
             const wanted = this.selectedId;
             const [list, detail] = await Promise.all([
-                api.getDetections({ filter: this.filter, q: this.query, limit, offset: 0 }),
+                api.getDetections({
+                    filter: this.filter,
+                    q: this.query,
+                    severity: this.severity,
+                    falconStatus: this.falconStatus,
+                    limit,
+                    offset: 0,
+                }),
                 wanted ? api.getDetection(wanted) : Promise.resolve(null),
             ]);
             if (!list || list.success === false) {
@@ -249,7 +390,12 @@ class DetectionsManager {
 
     async showMore() {
         const result = await this.controller.api.getDetections({
-            filter: this.filter, q: this.query, limit: DET_PAGE_SIZE, offset: this.rows.length,
+            filter: this.filter,
+            q: this.query,
+            severity: this.severity,
+            falconStatus: this.falconStatus,
+            limit: DET_PAGE_SIZE,
+            offset: this.rows.length,
         });
         if (!result || result.success === false) {
             this.fail((result && (result.error || result.detail)) || 'Could not load more detections.');
@@ -278,6 +424,7 @@ class DetectionsManager {
         const scroller = this.el('detection-content');
         const savedScroll = scroller ? scroller.scrollTop : 0;
         this.syncViewControls();
+        this.syncFilterControls();
         this.renderAgreement();
         this.renderBar();
         this.renderSegments();
@@ -344,7 +491,8 @@ class DetectionsManager {
         if (!host) return;
         host.replaceChildren();
         if (!this.rows.length) {
-            host.append(this.filter === 'all' && !this.query ? this.emptyState() : this.node('p', 'page-note', 'Nothing matches this filter.'));
+            const unfiltered = this.filter === 'all' && !this.query && !this.severity && !this.falconStatus;
+            host.append(unfiltered ? this.emptyState() : this.node('p', 'page-note', 'Nothing matches this filter.'));
             return;
         }
         if (this.viewMode === 'list') {
@@ -442,14 +590,16 @@ class DetectionsManager {
     row(item) {
         const level = String(item.severity || 'none').toLowerCase();
         const isSelected = item.id === this.selectedId;
+        const isFocused = item.id === this.focusedId && !isSelected;
         const isInlineExpanded = this.viewMode === 'list' && isSelected;
         const falcon = item.falcon || {};
         const isClosed = String(falcon.status || '').toLowerCase() === 'closed';
 
         const card = this.node(
             'article',
-            `det-row det-card row-${level}${isSelected ? ' is-selected' : ''}${isInlineExpanded ? ' is-expanded' : ''}${isClosed && !isSelected ? ' is-spent' : ''}`,
+            `det-row det-card row-${level}${isSelected ? ' is-selected' : ''}${isFocused ? ' is-focused' : ''}${isInlineExpanded ? ' is-expanded' : ''}${isClosed && !isSelected ? ' is-spent' : ''}`,
         );
+        card.dataset.detRowId = item.id;
 
         const head = this.node('div', 'det-card-head');
         const toggle = () => {
@@ -589,6 +739,7 @@ class DetectionsManager {
 
     async select(id) {
         this.selectedId = id;
+        this.focusedId = id;
         this.detail = null;
         this.renderList();
         this.renderDetail();

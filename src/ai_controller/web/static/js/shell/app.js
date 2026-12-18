@@ -173,11 +173,18 @@ class AIController {
         this.initSidebarCollapse();
         this.initQuickJump();
         
-        // Command input
+        // Command input (textarea: Enter sends, Shift+Enter inserts newline)
         const commandInput = document.getElementById('command-input');
         if (commandInput) {
-            commandInput.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') {
+            const resizeInput = () => {
+                if (commandInput.tagName !== 'TEXTAREA') return;
+                commandInput.style.height = 'auto';
+                commandInput.style.height = `${Math.min(commandInput.scrollHeight, 160)}px`;
+            };
+            commandInput.addEventListener('input', resizeInput);
+            commandInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                    e.preventDefault();
                     this.executeCommand();
                 }
             });
@@ -406,6 +413,9 @@ class AIController {
         
         // Clear input
         commandInput.value = '';
+        if (commandInput.tagName === 'TEXTAREA') {
+            commandInput.style.height = 'auto';
+        }
         
         // Show command in terminal immediately
         this.terminal.addCommand(command);
@@ -425,6 +435,55 @@ class AIController {
         }
     }
     
+    async investigateDetection(detail) {
+        if (!detail || !detail.id) return;
+        const payload = detail.payload || {};
+        const host = payload.hostname || detail.endpoint_id || '';
+        const shortId = String(detail.id).length > 16 ? String(detail.id).slice(-12) : String(detail.id);
+        const sessionName = host ? `Alert · ${host}` : `Alert · ${shortId}`;
+
+        const lines = [
+            'Investigate this CrowdStrike Falcon detection (read-only):',
+            `- Alert: ${detail.description || detail.id}`,
+            `- Falcon ID: ${detail.id}`,
+        ];
+        if (host) lines.push(`- Host: ${host}${detail.endpoint_id ? ` (aid: ${detail.endpoint_id})` : ''}`);
+        if (detail.severity) lines.push(`- Severity: ${detail.severity}`);
+        if (detail.finding && detail.finding.verdict) {
+            lines.push(`- Current AI verdict: ${detail.finding.verdict.replace(/_/g, ' ')}`);
+        }
+        if (detail.file_hash) lines.push(`- SHA-256: ${detail.file_hash}`);
+        lines.push('Correlate Falcon and NGSIEM telemetry, verify the process tree, and summarize key IOCs.');
+        const prompt = lines.join('\n');
+
+        const created = await this.api.createSession(sessionName, 'manual');
+        if (!created || !created.success || !created.session || !created.session.id) {
+            if (window.toast) {
+                window.toast.error((created && created.error) || 'Could not create investigation session.', { key: 'session' });
+            }
+            return;
+        }
+        const sessionId = created.session.id;
+        this.sessionManager.rememberOpen(sessionId);
+        this.setActiveSection('sessions');
+        await this.loadSessions();
+        await this.sessionManager.switchToSession(sessionId);
+
+        const commandInput = document.getElementById('command-input');
+        if (commandInput) {
+            commandInput.value = prompt;
+            if (commandInput.tagName === 'TEXTAREA') {
+                commandInput.style.height = 'auto';
+                commandInput.style.height = `${Math.min(commandInput.scrollHeight, 160)}px`;
+            }
+            commandInput.focus();
+            commandInput.setSelectionRange(prompt.length, prompt.length);
+        }
+        if (window.toast) {
+            window.toast.info('Investigation session ready. Review the prompt and press Enter to run.', { key: 'session' });
+        }
+    }
+
     async stopSession() {
         if (!this.activeSessionId) {
             return;

@@ -13,7 +13,11 @@
 
 .agent-list .agent-skill { display: flex; align-items: center; gap: 8px; text-align: left; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
 .agent-list .agent-skill.is-selected,
-.agent-list .agent-new.is-selected { background: var(--color-selection); border-color: var(--color-accent); }
+.agent-list .agent-new.is-selected {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent);
+    color: var(--color-accent-text);
+}
 .agent-order { min-width: 22px; font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); }
 .agent-skill-name { flex: 1; overflow-wrap: anywhere; }
 .agent-broken { font-size: 11px; font-weight: 600; color: var(--color-danger-text); }

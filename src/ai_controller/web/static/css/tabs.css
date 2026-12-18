@@ -96,7 +96,7 @@
     right: 8px;
     bottom: 0;
     height: 2px;
-    background: var(--color-text-strong);
+    background: var(--color-accent);
 }
 
 .tab-badge {

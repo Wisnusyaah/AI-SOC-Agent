@@ -16,6 +16,37 @@
     border: none;
     border-radius: 0;
     box-shadow: none;
+    text-align: left;
+    font: inherit;
+    width: 100%;
+    transition: background-color 130ms ease;
+}
+
+.home-stats .home-stat.is-interactive {
+    cursor: pointer;
+}
+
+.home-stats .home-stat.is-interactive:hover {
+    background: var(--color-hover);
+}
+
+.home-stats .home-stat.is-interactive h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.home-stats .home-stat.is-interactive h3::after {
+    content: "→";
+    opacity: 0;
+    color: var(--color-accent-text);
+    transition: opacity 130ms ease, transform 130ms ease;
+}
+
+.home-stats .home-stat.is-interactive:hover h3::after,
+.home-stats .home-stat.is-interactive:focus-visible h3::after {
+    opacity: 1;
+    transform: translateX(2px);
 }
 
 .home-stats .home-stat + .home-stat {
@@ -104,8 +135,8 @@
 .home-bar {
     width: 24px;
     border-radius: 3px 3px 0 0;
-    background: var(--color-text-strong);
-    opacity: 0.8;
+    background: var(--color-accent);
+    opacity: 0.85;
     transition: opacity 140ms ease;
 }
 
@@ -185,15 +216,28 @@
     overflow-wrap: anywhere;
 }
 
-/* Clean hairline Pipeline status rows (dot indicator, no thick left bar) */
+/* Clean hairline Pipeline status rows (dot indicator, clickable to Triage) */
 .home-health {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    padding: 9px 4px;
+    width: 100%;
+    padding: 9px 6px;
+    border: none;
     border-bottom: 1px solid var(--color-border);
     background: transparent;
+    font: inherit;
     font-size: 12.5px;
+    text-align: left;
+    transition: background-color 130ms ease;
+}
+
+.home-health.is-interactive {
+    cursor: pointer;
+}
+
+.home-health.is-interactive:hover {
+    background: var(--color-hover);
 }
 
 .home-health:last-child { border-bottom: none; }
