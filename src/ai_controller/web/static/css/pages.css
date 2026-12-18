@@ -41,7 +41,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 12px 20px 28px;
+    padding: 12px 24px 28px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -113,7 +113,7 @@
 .page-table th {
     position: sticky;
     top: 0;
-    background: var(--color-surface);
+    background: var(--color-elevated);
     color: var(--color-text-muted);
     font-size: 11px;
     font-weight: 600;
