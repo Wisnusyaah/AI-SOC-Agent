@@ -160,14 +160,12 @@ def test_appearance_theme_system_is_wired():
     assert 'data-settings-page-content="appearance"' in html
     assert "/static/css/tokens.css" in html
     assert "/static/js/core/theme.js" in html
-    assert "FT-Theme" in html
-    assert "U-Theme" in html
-    assert "B-Theme" in html
-    assert "Match system" in html
-    assert 'id="appearance-theme-ft"' in html
-    assert 'id="appearance-theme-u"' in html
-    assert 'id="appearance-theme-b"' in html
-    assert 'id="appearance-theme-system"' in html
+    assert "Dark (Default)" in html
+    assert "Light" in html
+    assert 'id="appearance-theme-dark"' in html
+    assert 'id="appearance-theme-light"' in html
+    assert 'data-theme-toggle="dark"' in html
+    assert 'data-theme-toggle="light"' in html
     assert 'class="sidebar-title">Work</span>' in html
     assert 'class="sidebar-title">System</span>' in html
     assert html.index('class="sidebar-title">Work</span>') < html.index('class="sidebar-title">System</span>')
@@ -188,11 +186,9 @@ def test_appearance_theme_system_is_wired():
     assert "under construction" not in html
     assert "Filter this list" in html
 
-    assert 'html[data-theme="u"]' in tokens
-    assert 'html[data-theme="ft"]' in tokens
-    assert 'html[data-theme="b"]' in tokens
+    assert 'html[data-theme="dark"]' in tokens
+    assert 'html[data-theme="light"]' in tokens
     assert "samigpt.appearance" in theme_js
-    assert "prefers-color-scheme" in theme_js
     assert "samigpt.appearance" in html
     assert "/static/css/tokens.css" in login
     assert "/static/js/core/theme.js" in login

@@ -54,10 +54,12 @@ async def test_the_prompt_has_the_intel_block_when_a_hash_was_looked_up():
 @pytest.mark.asyncio
 async def test_a_quote_of_an_intel_summary_counts_and_an_invented_one_does_not():
     real = await runner(FakeProvider(ok(quoted(("intel", SUMMARY)))), FakeIntel()).run(DETECTION)
+    prefixed = await runner(FakeProvider(ok(quoted(("intel", f"VirusTotal: {SUMMARY}")))), FakeIntel()).run(DETECTION)
     made_up = await runner(FakeProvider(ok(quoted(("intel", "a well known vendor tool")))), FakeIntel()).run(DETECTION)
     status = lambda outcome: next(c["status"] for c in outcome.score.checks if c["id"] == "intel")  # noqa: E731
-    assert status(real) == "counted" and status(made_up) == "unverified"
+    assert status(real) == "counted" and status(prefixed) == "counted" and status(made_up) == "unverified"
     assert SUMMARY in real.finding()["evidence"]
+    assert f"VirusTotal: {SUMMARY}" in prefixed.finding()["evidence"]
 
 
 @pytest.mark.asyncio

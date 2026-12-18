@@ -10,6 +10,10 @@
                         </div>
                         <div class="page-body" id="laporan-body">
                             <p id="laporan-status" class="page-status" role="status" hidden></p>
+                            <div id="laporan-toolbar" class="page-toolbar laporan-toolbar" hidden>
+                                <span id="laporan-count" class="laporan-count"></span>
+                                <input id="laporan-search" class="page-filter laporan-search" type="search" placeholder="Search reports, hosts, severity…" aria-label="Search reports">
+                            </div>
                             <div id="laporan-empty" class="empty-state page-empty" hidden>
                                 <div class="empty-state-body">
                                     <h2>No reports yet</h2>
@@ -17,6 +21,7 @@
                                     <button type="button" id="laporan-open-detection" class="btn btn-primary">Open Detection</button>
                                 </div>
                             </div>
+                            <p id="laporan-no-match" class="laporan-no-match" hidden>No reports match your search.</p>
                             <ul id="laporan-list" class="laporan-list"></ul>
                         </div>
                     </div>

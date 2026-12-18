@@ -36,10 +36,21 @@ async def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 async def list_detections(
     filter: str = Query(default="all", description=", ".join(FILTERS)),
     q: str = Query(default="", max_length=200, description="Text to look for in the alert"),
+    severity: str = Query(default="", max_length=32, description="Optional severity filter"),
+    falcon_status: str = Query(default="", max_length=16, description="Optional Falcon status filter: open or closed"),
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
-    data = await _call(lambda: _view().list(filter=filter, q=q, limit=limit, offset=offset))
+    data = await _call(
+        lambda: _view().list(
+            filter=filter,
+            q=q,
+            limit=limit,
+            offset=offset,
+            severity=severity,
+            falcon_status=falcon_status,
+        )
+    )
     return {"success": True, **data}
 
 

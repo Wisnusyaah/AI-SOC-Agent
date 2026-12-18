@@ -1,13 +1,20 @@
 const Appearance = (() => {
     const STORAGE_KEY = 'samigpt.appearance';
-    const MODES = ['system', 'ft', 'u', 'b', 'm'];
-    const DEFAULT_MODE = 'm';
+    const MODES = ['dark', 'light'];
+    const DEFAULT_MODE = 'dark';
+
+    function normalizeMode(raw) {
+        if (raw === 'light' || raw === 'b') {
+            return 'light';
+        }
+        return DEFAULT_MODE;
+    }
 
     function readMode() {
         try {
             const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-            if (stored && MODES.includes(stored.mode)) {
-                return stored.mode;
+            if (stored && typeof stored.mode === 'string') {
+                return normalizeMode(stored.mode);
             }
         } catch (err) {
             /* keep default */
@@ -16,71 +23,68 @@ const Appearance = (() => {
     }
 
     function resolveTheme(mode) {
-        if (mode === 'system') {
-            return window.matchMedia('(prefers-color-scheme: light)').matches ? 'b' : 'u';
-        }
-        return mode === 'ft' || mode === 'b' || mode === 'm' ? mode : 'u';
+        return normalizeMode(mode);
+    }
+
+    function syncControls(mode) {
+        document.querySelectorAll('input[name="appearance-theme"]').forEach((input) => {
+            input.checked = input.value === mode;
+        });
+        document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+            const active = button.dataset.themeToggle === mode;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
     }
 
     function apply(mode) {
         const theme = resolveTheme(mode);
         document.documentElement.dataset.theme = theme;
-        document.documentElement.dataset.appearanceMode = mode;
+        document.documentElement.dataset.appearanceMode = theme;
+        syncControls(theme);
     }
 
     function persist(mode) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode }));
-    }
-
-    function syncRadios(mode) {
-        document.querySelectorAll('input[name="appearance-theme"]').forEach((input) => {
-            input.checked = input.value === mode;
-        });
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode }));
+        } catch (err) {
+            /* storage unavailable */
+        }
     }
 
     function setMode(mode) {
-        const next = MODES.includes(mode) ? mode : DEFAULT_MODE;
+        const next = MODES.includes(mode) ? mode : normalizeMode(mode);
         persist(next);
         apply(next);
-        syncRadios(next);
     }
 
-    function bindPicker() {
+    function bindControls() {
         const picker = document.querySelector('.theme-picker');
-        if (!picker) {
-            return;
+        if (picker) {
+            picker.addEventListener('change', (event) => {
+                const input = event.target.closest('input[name="appearance-theme"]');
+                if (!input) {
+                    return;
+                }
+                setMode(input.value);
+            });
         }
-        picker.addEventListener('change', (event) => {
-            const input = event.target.closest('input[name="appearance-theme"]');
-            if (!input) {
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-theme-toggle]');
+            if (!button) {
                 return;
             }
-            setMode(input.value);
+            setMode(button.dataset.themeToggle);
         });
-        syncRadios(readMode());
-    }
-
-    function watchSystem() {
-        const media = window.matchMedia('(prefers-color-scheme: light)');
-        const onChange = () => {
-            if (readMode() === 'system') {
-                apply('system');
-            }
-        };
-        if (typeof media.addEventListener === 'function') {
-            media.addEventListener('change', onChange);
-        } else if (typeof media.addListener === 'function') {
-            media.addListener(onChange);
-        }
+        syncControls(readMode());
     }
 
     function init() {
         apply(readMode());
-        watchSystem();
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', bindPicker);
+            document.addEventListener('DOMContentLoaded', bindControls);
         } else {
-            bindPicker();
+            bindControls();
         }
     }
 

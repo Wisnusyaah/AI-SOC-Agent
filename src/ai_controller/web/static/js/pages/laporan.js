@@ -7,6 +7,7 @@ class LaporanManager {
         this.controller = controller;
         this.confirm = env.confirm || ((question) => window.confirm(question));
         this.reports = [];
+        this.query = '';
         this.bound = false;
     }
 
@@ -26,6 +27,13 @@ class LaporanManager {
         this.bound = true;
         this.el('laporan-refresh').addEventListener('click', () => this.load());
         this.el('laporan-open-detection').addEventListener('click', () => this.controller.setActiveSection('detection'));
+        const search = this.el('laporan-search');
+        if (search) {
+            search.addEventListener('input', () => {
+                this.query = String(search.value || '').trim().toLowerCase();
+                this.render();
+            });
+        }
     }
 
     setStatus(text, isError = false) {
@@ -48,18 +56,34 @@ class LaporanManager {
         this.render();
     }
 
+    matches(report) {
+        if (!this.query) return true;
+        const haystack = [report.title, report.host, report.severity, report.priority, report.id]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+        return haystack.includes(this.query);
+    }
+
     row(report) {
         const item = this.node('li', 'laporan-row');
         const main = this.node('div', 'laporan-main');
+        const head = this.node('div', 'laporan-row-head');
+        const severity = String(report.severity || '').toLowerCase();
+        if (report.severity) {
+            head.append(this.node('span', `laporan-sev is-${severity}`, report.severity));
+        }
+        head.append(this.node('strong', 'laporan-title', report.title));
+
         const meta = [report.host, report.severity, report.priority, `${report.alert_count} ${report.alert_count === 1 ? 'alert' : 'alerts'}`,
             formatPageWhen(report.created_at)].filter(Boolean).join(' · ');
-        main.append(this.node('strong', 'laporan-title', report.title), this.node('div', 'laporan-meta', meta));
+        main.append(head, this.node('div', 'laporan-meta', meta));
 
         const open = this.node('a', 'btn btn-secondary btn-sm', 'Open');
         open.href = `/report?id=${encodeURIComponent(report.id)}`;
         open.target = '_blank';
         open.rel = 'noopener';
-        const remove = this.node('button', 'btn btn-secondary btn-sm', 'Delete');
+        const remove = this.node('button', 'btn btn-secondary btn-sm laporan-delete', 'Delete');
         remove.type = 'button';
         remove.addEventListener('click', () => this.remove(report));
         const actions = this.node('div', 'laporan-actions');
@@ -70,8 +94,20 @@ class LaporanManager {
     }
 
     render() {
-        this.el('laporan-empty').hidden = this.reports.length > 0;
-        this.el('laporan-list').replaceChildren(...this.reports.map((report) => this.row(report)));
+        const total = this.reports.length;
+        const visible = this.reports.filter((report) => this.matches(report));
+        this.el('laporan-empty').hidden = total > 0;
+        const toolbar = this.el('laporan-toolbar');
+        if (toolbar) toolbar.hidden = total === 0;
+        const count = this.el('laporan-count');
+        if (count) {
+            count.textContent = this.query
+                ? `Showing ${visible.length} of ${total} ${total === 1 ? 'report' : 'reports'}`
+                : `${total} ${total === 1 ? 'report' : 'reports'}`;
+        }
+        const noMatch = this.el('laporan-no-match');
+        if (noMatch) noMatch.hidden = !(total > 0 && visible.length === 0);
+        this.el('laporan-list').replaceChildren(...visible.map((report) => this.row(report)));
     }
 
     async remove(report) {

@@ -9,7 +9,7 @@ import pytest
 from src.integrations.intel.base import SourceResult
 from src.integrations.intel.service import HashIntel
 from src.triage.intel import (
-    INTEL_CHECK, MAX_HASHES, enrich, hashes_from_alert, render_block, with_intel_check,
+    INTEL_CHECK, MAX_HASHES, enrich, hashes_from_alert, hit_source_quotes, render_block, with_intel_check,
 )
 from src.triage.scoring import quote_found
 from src.triage.skills import Check, Skill
@@ -159,3 +159,12 @@ async def test_only_a_hit_adds_the_check_and_only_a_hit_can_be_quoted():
     assert not quote_found("not found", [mixed.seen])
     assert json.loads(mixed.record and mixed.seen)[0]["results"] == [r for r in mixed.record[0]["results"] if r["status"] == "found"]
     assert len(mixed.record[0]["results"]) == 3  # the stored record keeps every result
+
+
+@pytest.mark.asyncio
+async def test_hit_source_quotes_matches_source_prefixed_summary_for_hits_only():
+    mixed = await enrich(FakeService([intel()]), ALERT)
+    quotes = hit_source_quotes(mixed.seen)
+    assert quote_found("VirusTotal: 3 malicious, 0 suspicious of 70 engines", quotes)
+    assert not quote_found("MalwareBazaar: not found", quotes)
+    assert hit_source_quotes("") == []

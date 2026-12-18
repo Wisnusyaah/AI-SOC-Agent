@@ -132,15 +132,21 @@ class HomeManager {
         if (!host) return;
         const total = counts.all || 0;
         const compared = (agreement || {}).compared || 0;
+        const hasOpenTp = Number.parseInt(open, 10) > 0;
         const stats = [
-            ['Waiting for triage', jobs.queued || 0, `${jobs.running || 0} running now`],
-            ['True positive', counts.true_positive || 0, `${open} not closed in Falcon`],
-            ['Triaged', total - (counts.untriaged || 0), `of ${total} alerts`],
-            ['Agreement with analyst', homeAgreement(agreement), compared ? `${agreement.agree} of ${compared} blind findings` : 'nothing to compare yet'],
+            ['Waiting for triage', jobs.queued || 0, `${jobs.running || 0} running now`, () => this.openTriage('active')],
+            ['True positive', counts.true_positive || 0, `${open} not closed in Falcon`,
+                () => this.openDetections({ filter: 'true_positive', falconStatus: hasOpenTp ? 'open' : '' })],
+            ['Triaged', total - (counts.untriaged || 0), `of ${total} alerts`, () => this.openDetections({ filter: 'all' })],
+            ['Agreement with analyst', homeAgreement(agreement),
+                compared ? `${agreement.agree} of ${compared} blind findings` : 'nothing to compare yet',
+                () => this.openDetections({ filter: 'all' })],
         ];
-        host.replaceChildren(...stats.map(([label, value, note]) => {
-            const card = this.node('article', 'home-card home-stat');
+        host.replaceChildren(...stats.map(([label, value, note, onClick]) => {
+            const card = this.node('button', 'home-card home-stat is-interactive');
+            card.type = 'button';
             card.append(this.node('h3', null, label), this.node('p', 'home-value', String(value)), this.node('p', 'home-note', note));
+            card.addEventListener('click', onClick);
             return card;
         }));
     }
@@ -220,6 +226,20 @@ class HomeManager {
         this.controller.setActiveSection('detection');
     }
 
+    openDetections(opts = {}) {
+        if (this.controller.detectionsManager && typeof this.controller.detectionsManager.openWithFilter === 'function') {
+            this.controller.detectionsManager.openWithFilter(opts);
+        }
+        this.controller.setActiveSection('detection');
+    }
+
+    openTriage(stateFilter = 'all') {
+        if (this.controller.triageManager) {
+            this.controller.triageManager.stateFilter = stateFilter;
+        }
+        this.controller.setActiveSection('triage');
+    }
+
     renderHealth(service, jobs) {
         const host = this.el('home-health');
         if (!host) return;
@@ -232,14 +252,16 @@ class HomeManager {
             return ['is-off', ready.ok ? 'stopped' : ready.reason];
         };
         const lines = [
-            ['Poller', ...part('poller')],
-            ['Worker', ...part('worker')],
-            ['Queue', jobs.queued ? 'is-off' : 'is-ok', `${jobs.queued || 0} waiting`],
-            ['Failed triage', jobs.failed ? 'is-bad' : 'is-ok', jobs.failed ? `${jobs.failed} ran out of attempts` : 'none'],
+            ['Poller', ...part('poller'), 'all'],
+            ['Worker', ...part('worker'), 'all'],
+            ['Queue', jobs.queued ? 'is-off' : 'is-ok', `${jobs.queued || 0} waiting`, 'active'],
+            ['Failed triage', jobs.failed ? 'is-bad' : 'is-ok', jobs.failed ? `${jobs.failed} ran out of attempts` : 'none', 'failed'],
         ];
-        host.replaceChildren(...lines.map(([name, tone, text]) => {
-            const line = this.node('div', `home-health ${tone}`);
+        host.replaceChildren(...lines.map(([name, tone, text, filter]) => {
+            const line = this.node('button', `home-health is-interactive ${tone}`);
+            line.type = 'button';
             line.append(this.node('strong', null, name), this.node('span', 'home-note', text));
+            line.addEventListener('click', () => this.openTriage(filter));
             return line;
         }));
     }

@@ -1,34 +1,66 @@
-/* Status Badge Styles - Status indicators for sessions */
+/* Status Badge Styles — calm hairline indicator pills */
 
 .status-badge {
-    padding: 4px 8px;
-    border-radius: var(--radius);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-text-muted);
     font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.status-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    flex: none;
 }
 
 .status-badge.pending {
-    background: var(--color-active);
+    background: var(--color-elevated);
     color: var(--color-text-muted);
 }
 
 .status-badge.running {
-    background: var(--color-accent);
-    color: var(--color-text-inverse);
+    border-color: var(--color-info-border);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+}
+
+.status-badge.running::before {
+    background: var(--color-info);
 }
 
 .status-badge.completed {
+    border-color: var(--color-success-border);
+    background: var(--color-success-bg);
+    color: var(--color-success-text);
+}
+
+.status-badge.completed::before {
     background: var(--color-success);
-    color: var(--color-text-inverse);
 }
 
 .status-badge.failed {
+    border-color: color-mix(in srgb, var(--color-danger) 38%, var(--color-border));
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+
+.status-badge.failed::before {
     background: var(--color-danger);
-    color: var(--color-text-inverse);
 }
 
 .status-badge.stopped {
-    background: var(--color-text-muted);
-    color: var(--color-text-inverse);
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
 }

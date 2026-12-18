@@ -38,7 +38,7 @@ def test_the_settings_styles_are_split_by_page():
 
 def test_the_page_glow_is_a_token_used_by_the_shell_and_the_sign_in_pages():
     tokens = read("css/tokens.css")
-    theme_m = tokens[tokens.index('html[data-theme="m"]'):]
-    assert "--page-glow:" in theme_m[: theme_m.index("}")]
+    theme_dark = tokens[tokens.index('html[data-theme="dark"]'):]
+    assert "--page-glow:" in theme_dark[: theme_dark.index("}")]
     for name in ("css/layout.css", "css/login.css", "css/setup.css"):
         assert "var(--page-glow" in read(name), name

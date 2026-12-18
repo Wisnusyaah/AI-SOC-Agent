@@ -21,6 +21,8 @@ from .findings import FindingReader, blind_agreement, percent_of
 from .verdict import VERDICTS
 
 FILTERS: Tuple[str, ...] = ("all", "untriaged") + tuple(VERDICTS)
+SEVERITY_FILTERS: Tuple[str, ...] = ("", "all", "high_plus", "critical", "high", "medium", "low", "informational")
+FALCON_STATUS_FILTERS: Tuple[str, ...] = ("", "all", "open", "closed")
 MAX_LIMIT = 500
 
 
@@ -56,9 +58,23 @@ class DetectionView:
         ).subquery("ranked")
         return sa.select(ranked).where(ranked.c.rn == 1).subquery("latest")
 
-    def list(self, filter: str = "all", q: str = "", limit: int = 50, offset: int = 0) -> Dict[str, Any]:
+    def list(
+        self,
+        filter: str = "all",
+        q: str = "",
+        limit: int = 50,
+        offset: int = 0,
+        severity: str = "",
+        falcon_status: str = "",
+    ) -> Dict[str, Any]:
         if filter not in FILTERS:
             raise ValueError(f"filter must be one of: {', '.join(FILTERS)}")
+        sev = (severity or "").strip().lower()
+        if sev not in SEVERITY_FILTERS:
+            raise ValueError(f"severity must be one of: {', '.join(s for s in SEVERITY_FILTERS if s)}")
+        f_status = (falcon_status or "").strip().lower()
+        if f_status not in FALCON_STATUS_FILTERS:
+            raise ValueError(f"falcon_status must be one of: {', '.join(s for s in FALCON_STATUS_FILTERS if s)}")
         limit = max(1, min(int(limit), MAX_LIMIT))
         offset = max(0, int(offset))
         latest = self._latest()
@@ -70,6 +86,16 @@ class DetectionView:
             where.append(latest.c.finding_id.is_(None))
         elif filter != "all":
             where.append(latest.c.verdict == filter)
+        if sev == "high_plus":
+            where.append(sa.func.lower(Detection.severity).in_(("critical", "high")))
+        elif sev and sev != "all":
+            where.append(sa.func.lower(Detection.severity) == sev)
+        if f_status in ("open", "closed"):
+            status_expr = sa.func.lower(Detection.payload["status"].as_string())
+            if f_status == "closed":
+                where.append(status_expr == "closed")
+            else:
+                where.append(sa.or_(status_expr.is_(None), status_expr != "closed"))
         text = (q or "").strip()
         if text:
             pattern = _like_pattern(text)

@@ -1,4 +1,29 @@
-/* The Laporan page: one row per saved incident report. */
+/* The Alert Reports page: searchable hairline list of saved draft reports. */
+
+.laporan-toolbar {
+    margin-bottom: 2px;
+}
+
+.laporan-count {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.laporan-search {
+    width: min(100%, 280px);
+}
+
+.laporan-no-match {
+    margin: 0;
+    padding: 20px 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+}
 
 .laporan-list {
     list-style: none;
@@ -6,30 +31,134 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 .laporan-row {
     display: flex;
     align-items: center;
     gap: 16px;
-    padding: 10px 14px;
+    padding: 12px 16px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    transition: border-color 140ms ease, background 140ms ease;
 }
 
-.laporan-main { flex: 1 1 auto; min-width: 0; }
+.laporan-row:hover {
+    border-color: var(--color-active);
+    background: var(--color-elevated);
+}
+
+.laporan-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.laporan-row-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.laporan-sev {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.laporan-sev::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    flex: none;
+}
+
+.laporan-sev.is-critical {
+    border-color: color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+.laporan-sev.is-critical::before { background: var(--color-danger); }
+
+.laporan-sev.is-high {
+    border-color: color-mix(in srgb, var(--color-high) 35%, var(--color-border));
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+}
+.laporan-sev.is-high::before { background: var(--color-high); }
+
+.laporan-sev.is-medium {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+}
+.laporan-sev.is-medium::before { background: var(--color-warning); }
+
+.laporan-sev.is-low,
+.laporan-sev.is-informational {
+    border-color: var(--color-info-border);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+}
+.laporan-sev.is-low::before,
+.laporan-sev.is-informational::before { background: var(--color-info); }
 
 .laporan-title {
     display: block;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 500;
     color: var(--color-text-strong);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.laporan-meta { margin-top: 2px; font-size: 12px; color: var(--color-text-muted); }
+.laporan-meta {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
 
-.laporan-actions { display: flex; gap: 8px; flex: none; }
-.laporan-actions a { text-decoration: none; }
+.laporan-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+}
+
+.laporan-actions a {
+    text-decoration: none;
+}
+
+.laporan-delete:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-danger) 38%, var(--color-border));
+    color: var(--color-danger-text);
+    background: var(--color-danger-bg);
+}
+
+@media (max-width: 680px) {
+    .laporan-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .laporan-actions {
+        justify-content: flex-end;
+    }
+}

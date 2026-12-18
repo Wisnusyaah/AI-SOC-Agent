@@ -1,13 +1,24 @@
         <header>
-            <h1>SOC workspace</h1>
+            <h1>
+                <strong id="header-section-title" class="header-section-title">Home</strong>
+                <span class="header-workspace-tag">SOC workspace</span>
+            </h1>
             <div class="header-actions">
-                <button id="new-session-btn" class="btn btn-primary" hidden>+ New Session</button>
-                <button id="settings-btn" class="btn btn-secondary">Settings</button>
-                <button id="mcp-btn" class="btn btn-secondary mcp-header-btn">
-                    MCP
-                    <span id="mcp-health-dot" class="health-dot health-unknown" title="MCP health unknown"></span>
+                <button type="button" id="quick-jump-btn" class="btn btn-secondary btn-sm header-jump-btn" title="Quick jump (Ctrl + K)">
+                    <span>Jump…</span>
+                    <kbd class="header-kbd">Ctrl K</kbd>
                 </button>
-                <button id="logout-btn" class="btn btn-secondary">Sign out</button>
+                <div class="theme-toggle" role="group" aria-label="Theme">
+                    <button type="button" class="theme-toggle-btn" data-theme-toggle="dark" aria-pressed="true">Dark</button>
+                    <button type="button" class="theme-toggle-btn" data-theme-toggle="light" aria-pressed="false">Light</button>
+                </div>
+                <button id="new-session-btn" class="btn btn-primary btn-sm" hidden>+ New Session</button>
+                <button id="mcp-btn" class="btn btn-secondary btn-sm mcp-header-btn">
+                    <span id="mcp-health-dot" class="health-dot health-unknown" title="MCP health unknown"></span>
+                    <span>MCP</span>
+                </button>
+                <button id="settings-btn" class="btn btn-secondary btn-sm">Settings</button>
+                <button id="logout-btn" class="btn btn-secondary btn-sm">Sign out</button>
             </div>
         </header>
 

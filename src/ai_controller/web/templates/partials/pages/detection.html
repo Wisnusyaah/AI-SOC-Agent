@@ -6,18 +6,38 @@
                             </div>
                             <div class="page-actions">
                                 <span id="detection-updated" class="page-caption"></span>
+                                <div id="detection-view-switcher" class="det-view-switch" role="group" aria-label="Detection view mode">
+                                    <button type="button" class="det-view-btn is-active" data-det-view="list" aria-pressed="true">List</button>
+                                    <button type="button" class="det-view-btn" data-det-view="split" aria-pressed="false">Split</button>
+                                </div>
                                 <button type="button" id="detection-refresh" class="btn btn-secondary btn-sm">Refresh</button>
                             </div>
                         </div>
                         <div class="page-body" id="detection-body">
                             <p id="detection-status" class="page-status" role="status" hidden></p>
-                            <div id="detection-bar" class="det-bar" role="img" aria-label="Findings by verdict" hidden></div>
-                            <p id="detection-agreement" class="det-agreement" role="status" hidden></p>
-                            <div class="page-toolbar">
-                                <div id="detection-segments" class="page-segments" role="group" aria-label="Detections by verdict"></div>
-                                <input id="detection-filter" class="page-filter" type="search" placeholder="Search alerts" aria-label="Search alerts">
+                            <div class="det-filter-panel">
+                                <div class="page-toolbar det-toolbar">
+                                    <div id="detection-segments" class="page-segments" role="group" aria-label="Detections by verdict"></div>
+                                    <input id="detection-filter" class="page-filter det-search" type="search" placeholder="Search alerts, hosts, IDs…" aria-label="Search alerts">
+                                </div>
+                                <div class="det-filter-subbar">
+                                    <div class="det-subfilters">
+                                        <select id="detection-severity" class="det-filter-select" aria-label="Filter by severity">
+                                            <option value="">All severities</option>
+                                            <option value="high_plus">Critical + High</option>
+                                            <option value="critical">Critical</option>
+                                            <option value="high">High</option>
+                                            <option value="medium">Medium</option>
+                                            <option value="low">Low</option>
+                                            <option value="informational">Informational</option>
+                                        </select>
+                                        <button type="button" id="detection-open-only" class="btn btn-secondary btn-sm det-open-toggle" aria-pressed="false" title="Show only alerts still open in Falcon">Open in Falcon</button>
+                                    </div>
+                                    <p id="detection-agreement" class="det-agreement" role="status" hidden></p>
+                                </div>
+                                <div id="detection-bar" class="det-bar" role="img" aria-label="Findings by verdict" hidden></div>
                             </div>
-                            <div class="det-split">
+                            <div id="detection-layout" class="det-split is-list-mode">
                                 <div id="detection-table" class="det-results"></div>
                                 <aside id="detection-detail" class="det-detail" aria-live="polite"></aside>
                             </div>

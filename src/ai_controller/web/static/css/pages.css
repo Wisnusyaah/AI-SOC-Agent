@@ -41,7 +41,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 12px 20px 28px;
+    padding: 12px 24px 28px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -78,23 +78,26 @@
 .page-filter,
 .page-body input[type="password"],
 .page-body input[type="text"] {
-    padding: 8px 10px;
+    padding: 7px 10px;
     background: var(--color-sunken);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     color: var(--color-text);
     font-size: 13px;
     font-family: inherit;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .page-filter {
-    width: min(100%, 240px);
+    width: min(100%, 250px);
+    background: var(--color-surface);
 }
 
 .page-filter:focus,
 .page-body input:focus {
     outline: none;
     border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent);
 }
 
 .page-table-wrap {
@@ -113,7 +116,7 @@
 .page-table th {
     position: sticky;
     top: 0;
-    background: var(--color-surface);
+    background: var(--color-elevated);
     color: var(--color-text-muted);
     font-size: 11px;
     font-weight: 600;
@@ -189,11 +192,55 @@
     font-weight: 600;
 }
 
+.page-split {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.page-split .library-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 280px;
+    flex: 0 0 280px;
+    padding: 8px;
+    overflow-y: auto;
+    border-right: 1px solid var(--color-border);
+    background: var(--color-elevated);
+}
+
 .report-file {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.report-file:hover {
+    background: var(--color-surface);
+}
+
+.report-file.active {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text-strong);
 }
 
 .report-file .report-command,
@@ -203,14 +250,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--color-text-muted);
     font-weight: 400;
 }
 
 .report-file.active .report-command,
 .report-file.active .report-time {
-    color: var(--color-text);
+    color: var(--color-text-muted);
 }
 
 .report-read {
@@ -219,6 +266,7 @@
     min-width: 0;
     min-height: 0;
     flex: 1;
+    overflow-y: auto;
 }
 
 .report-read-head {
@@ -226,17 +274,44 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: 12px;
-    padding: 16px 28px 0;
+    padding: 16px 24px 12px;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .report-read-head h3 {
     margin: 0;
-    font-size: 16px;
+    font-size: 15.5px;
+    font-weight: 600;
     color: var(--color-text-strong);
 }
 
 .report-read .library-doc {
-    padding-top: 12px;
+    padding: 16px 24px 28px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--color-text);
+}
+
+.library-doc h1,
+.library-doc h2,
+.library-doc h3 {
+    color: var(--color-text-strong);
+    margin: 16px 0 8px;
+}
+
+.library-doc pre {
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-sunken);
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.library-doc code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
 }
 
 .operator-identity {

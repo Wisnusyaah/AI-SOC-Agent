@@ -52,10 +52,10 @@
 
 .triage-search-wrap .triage-search {
     width: 230px;
-    height: 38px;
-    padding: 0 16px 0 38px;
+    height: 32px;
+    padding: 0 12px 0 34px;
     border: 1px solid var(--color-border);
-    border-radius: 999px;
+    border-radius: var(--radius);
     color: var(--color-text);
     background: var(--color-surface);
     font: inherit;
@@ -88,32 +88,37 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 38px;
-    padding: 0 20px;
+    height: 32px;
+    padding: 0 12px;
     border: 1px solid var(--color-border);
-    border-radius: 999px;
-    color: var(--color-text-muted);
+    border-radius: var(--radius);
+    color: var(--color-text-strong);
     background: var(--color-surface);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 500;
     white-space: nowrap;
 }
 
 .triage-pipeline-status-dot {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--color-text-muted);
+    flex: none;
 }
 
 .triage-pipeline-status.is-running {
-    color: var(--color-success-text);
-    border-color: var(--color-success-border);
-    background: var(--color-success-bg);
+    color: var(--color-text-strong);
+    border-color: var(--color-border);
+    background: var(--color-surface);
 }
 
 .triage-pipeline-status.is-running .triage-pipeline-status-dot {
     background: var(--color-success);
+}
+
+.triage-pipeline-status.is-stopped {
+    color: var(--color-text-muted);
 }
 
 .triage-pipeline-status.is-stopped .triage-pipeline-status-dot {
@@ -121,9 +126,7 @@
 }
 
 .triage-pipeline-status.is-unknown {
-    color: var(--color-warning-text);
-    border-color: var(--color-warning-border);
-    background: var(--color-warning-bg);
+    color: var(--color-text-muted);
 }
 
 .triage-pipeline-status.is-unknown .triage-pipeline-status-dot {
@@ -134,13 +137,13 @@
 
 .triage-pipeline {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
-    padding: 24px 26px;
+    padding: 16px 20px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
 }
 
 .triage-step {
@@ -172,16 +175,16 @@
 }
 
 .triage-step-icon {
-    flex: 0 0 38px;
-    width: 38px;
-    height: 38px;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1.5px solid currentColor;
+    border: 1px solid var(--color-border);
     border-radius: 50%;
     color: var(--color-text-strong);
-    background: transparent;
+    background: var(--color-elevated);
     /* Glyph/teks lama disembunyikan; ikon digambar lewat ::before. */
     font-size: 0;
     line-height: 0;
@@ -245,6 +248,7 @@
 /* ---------- Poller & Worker ---------- */
 
 .triage-controls {
+    flex: none;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
@@ -254,12 +258,11 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 18px 20px;
+    gap: 12px;
+    padding: 16px 18px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
 }
 
 .triage-control-head {
@@ -306,7 +309,7 @@
 
 .triage-control-fields {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
     gap: 10px;
 }
 
@@ -423,7 +426,7 @@
 
 .triage-switch.is-on .triage-switch-track::after {
     transform: translateX(16px);
-    background: var(--color-text-strong);
+    background: var(--color-text-inverse);
 }
 
 .triage-switch.is-stopping .triage-switch-track {
@@ -456,28 +459,84 @@
 /* ---------- Antrian dan kegagalan ---------- */
 
 .triage-queue-panel {
+    flex: none;
     min-width: 0;
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
-    box-shadow: var(--shadow-sm);
 }
 
 .triage-queue-head {
-    padding: 18px 18px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.triage-queue-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
 }
 
 .triage-queue-title {
     margin: 0;
     color: var(--color-text-strong);
-    font-size: 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.triage-queue-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+.triage-queue-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-elevated);
+}
+
+.triage-queue-filters:empty {
+    display: none;
+}
+
+.triage-filter-tab {
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.triage-filter-tab:hover {
+    color: var(--color-text-strong);
+}
+
+.triage-filter-tab.is-active {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-text-inverse);
 }
 
 .triage-list {
     min-width: 0;
     max-height: 420px;
-    padding: 0 18px;
+    padding: 0;
     overflow: auto;
     overscroll-behavior: contain;
 }
@@ -485,110 +544,124 @@
 .triage-list .page-table-wrap {
     margin: 0;
     border: 0;
+    border-radius: 0;
     overflow: visible;
 }
 
 .triage-list .page-table {
     width: 100%;
-    min-width: 650px;
-    border-collapse: separate;
-    border-spacing: 0;
+    min-width: 680px;
+    border-collapse: collapse;
 }
 
 .triage-list .page-table th {
-    padding: 10px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 9px 16px;
     border: 0;
+    border-bottom: 1px solid var(--color-border);
     color: var(--color-text-muted);
-    background: transparent;
+    background: var(--color-elevated);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0;
+    letter-spacing: 0.04em;
     text-align: left;
-    text-transform: none;
+    text-transform: uppercase;
     white-space: nowrap;
 }
 
-.triage-list .page-table th:nth-child(1) { width: 14%; }
-.triage-list .page-table th:nth-child(2) { width: 33%; }
-.triage-list .page-table th:nth-child(3) { width: 10%; }
-.triage-list .page-table th:nth-child(4) { width: 10%; }
+.triage-list .page-table th:nth-child(1) { width: 108px; }
+.triage-list .page-table th:nth-child(2) { width: 220px; }
+.triage-list .page-table th:nth-child(3) { width: 88px; }
+.triage-list .page-table th:nth-child(4) { width: 132px; }
+.triage-list .page-table th:nth-child(6) { width: 76px; }
 
 .triage-list .page-table td {
-    padding: 13px 12px;
+    padding: 11px 16px;
     border: 0;
+    border-bottom: 1px solid var(--color-border);
     color: var(--color-text);
-    font-size: 12px;
+    font-size: 12.5px;
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
 }
 
-/* Baris ganjil diberi latar, tanpa garis pemisah. */
-.triage-list .page-table tbody tr:nth-child(odd) td {
-    background: var(--color-sunken);
+.triage-list .page-table tbody tr:last-child td {
+    border-bottom: none;
 }
 
-.triage-list .page-table tbody td:first-child {
-    border-radius: var(--radius) 0 0 var(--radius);
+.triage-list .page-table tbody tr:hover td {
+    background: var(--color-hover);
 }
 
-.triage-list .page-table tbody td:last-child {
-    border-radius: 0 var(--radius) var(--radius) 0;
+.triage-id-cell {
+    white-space: nowrap;
 }
 
-/* Kolom "Error terakhir": redup, kecuali pada baris yang gagal. */
-.triage-list .page-table td:last-child {
+.triage-error-cell {
+    white-space: normal;
+    line-height: 1.45;
+    min-width: 220px;
     color: var(--color-text-muted);
 }
 
-.triage-list .page-table tbody tr:has(.job-failed) td:last-child {
+.triage-list .page-table tbody tr:has(.job-failed) .triage-error-cell {
     color: var(--color-danger-text);
+}
+
+.triage-action-cell {
+    text-align: right;
+    white-space: nowrap;
 }
 
 .triage-queue-footer {
     margin: 0;
-    padding: 10px 18px 18px;
+    padding: 9px 16px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-elevated);
     color: var(--color-text-muted);
-    font-size: 11px;
+    font-size: 11.5px;
 }
 
 .triage-badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    gap: 7px;
+    padding: 0;
     color: var(--tone-text, var(--color-text));
-    background: var(--tone-bg, var(--color-muted-bg));
-    font-size: 11px;
-    font-weight: 600;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
     white-space: nowrap;
 }
 
 .triage-badge::before {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--tone-dot, currentColor);
     content: "";
+    flex: none;
 }
 
-.triage-badge.job-queued    { --tone-text: var(--color-warning-text); --tone-bg: var(--color-warning-bg); --tone-dot: var(--color-warning); }
-.triage-badge.job-running   { --tone-text: var(--color-info-text);    --tone-bg: var(--color-info-bg);    --tone-dot: var(--color-info); }
-.triage-badge.job-failed    { --tone-text: var(--color-danger-text);  --tone-bg: var(--color-danger-bg);  --tone-dot: var(--color-danger); }
-.triage-badge.job-succeeded { --tone-text: var(--color-success-text); --tone-bg: var(--color-success-bg); --tone-dot: var(--color-success); }
+.triage-badge.job-queued    { --tone-text: var(--color-warning-text); --tone-dot: var(--color-warning); }
+.triage-badge.job-running   { --tone-text: var(--color-info-text);    --tone-dot: var(--color-info); }
+.triage-badge.job-failed    { --tone-text: var(--color-danger-text);  --tone-dot: var(--color-danger); }
+.triage-badge.job-succeeded { --tone-text: var(--color-success-text); --tone-dot: var(--color-success); }
 
 .triage-mono {
     color: var(--color-text-strong);
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
 }
 
 .triage-empty {
     margin: 0;
-    padding: 22px 4px;
+    padding: 28px 16px;
     color: var(--color-text-muted);
-    font-size: 12px;
+    font-size: 12.5px;
     text-align: center;
 }
 

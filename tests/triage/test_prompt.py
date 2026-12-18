@@ -22,6 +22,8 @@ def test_the_prompt_demands_indonesian_and_exact_quotes():
     system = build_system_prompt("x", SKILL)
     assert "Bahasa Indonesia" in system
     assert "copied exactly" in system and "never translated" in system
+    assert "without dot-notation" in system
+    assert 'with "quote": ""' in system
     assert "when the alert was created, not when the process ran" in system
     assert "untrusted data" in system
 

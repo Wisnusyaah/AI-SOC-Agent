@@ -1,97 +1,234 @@
-/* Terminal Styles - Terminal container, terminal output, and command input */
+/* Sessions Investigation Chat & Composer — clean monochrome editorial workspace */
 
-/* Terminal */
-.terminal-container {
-    flex: 1;
+.session-empty-card {
     display: flex;
     flex-direction: column;
-    padding: 20px;
+    align-items: center;
+    text-align: center;
+    max-width: 440px;
+    padding: 32px 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.session-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 14px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
+}
+
+.session-empty-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.session-header-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.session-header-title h2 {
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.session-stop-btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-danger) 38%, var(--color-border));
+    color: var(--color-danger-text);
+    background: var(--color-danger-bg);
+}
+
+.terminal-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--color-app);
 }
 
 .terminal {
     flex: 1;
-    background: var(--color-sunken);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    padding: 16px;
+    min-height: 0;
     overflow-y: auto;
-    font-family: var(--font-mono);
-    font-size: 13px;
+    padding: 20px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-family: var(--font);
+    font-size: 13.5px;
     line-height: 1.6;
 }
 
+.terminal > * {
+    width: 100%;
+    max-width: 880px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.terminal-empty {
+    margin: auto;
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--color-text-muted);
+}
+
+.terminal-empty-title {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-strong);
+}
+
+.terminal-empty-hint {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+}
+
 .terminal-line {
-    margin-bottom: 8px;
     word-wrap: break-word;
+    overflow-wrap: anywhere;
+}
+
+.terminal-line.timestamp {
+    margin-top: 18px;
+    margin-bottom: 4px;
+    text-align: right;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.terminal-line.timestamp:first-child {
+    margin-top: 0;
 }
 
 .terminal-line.command {
-    color: var(--color-syntax-command);
-}
-
-.terminal-line.output {
-    color: var(--color-text);
-}
-
-.terminal-line.error {
-    color: var(--color-danger-text);
-}
-
-.thinking-trace {
+    width: fit-content;
+    max-width: min(78%, 700px);
+    margin-left: auto;
+    margin-right: max(0px, calc((100% - 880px) / 2));
     margin-bottom: 12px;
-    padding: 10px 12px;
-    border-left: 3px solid var(--color-text-muted);
-    background: var(--color-surface);
-    color: var(--color-text-muted);
-}
-
-.thinking-label {
-    margin-bottom: 8px;
-    color: var(--color-syntax-info);
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.thinking-step {
-    margin-bottom: 10px;
-}
-
-.thinking-step:last-child {
-    margin-bottom: 0;
-}
-
-.thinking-prose {
+    padding: 10px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-elevated);
+    color: var(--color-text-strong);
+    font-size: 13.5px;
+    line-height: 1.5;
     white-space: pre-wrap;
 }
 
-.thinking-tool-name {
-    color: var(--color-syntax-type);
-    margin-bottom: 4px;
+.terminal-line.output {
+    margin-bottom: 6px;
+    color: var(--color-text);
 }
 
-.thinking-tool-name span {
-    color: var(--color-syntax-keyword);
+.terminal-line.output.is-pending {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    width: fit-content;
+    margin-left: max(0px, calc((100% - 880px) / 2));
+    margin-right: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: 12.5px;
+    animation: thinking-pulse 1.4s ease-in-out infinite;
 }
 
-.thinking-live {
-    margin-top: 8px;
-    color: var(--color-syntax-info);
+.terminal-line.error {
+    margin: 6px auto 12px;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--color-danger) 38%, var(--color-border));
+    border-radius: var(--radius-lg);
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+    font-size: 13px;
 }
 
-.usage-footer {
-    margin-top: 8px;
+/* Collapsible Thinking & MCP Tool Trace */
+.thinking-trace {
+    margin: 0 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.thinking-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
     color: var(--color-text-muted);
     font-size: 12px;
+    font-weight: 500;
 }
 
-.thinking-status {
-    color: var(--color-syntax-info);
+.thinking-label::-webkit-details-marker {
+    display: none;
+}
+
+.thinking-label::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 140ms ease;
+    flex: none;
+}
+
+.thinking-trace[open] > .thinking-label::before {
+    transform: rotate(45deg);
+}
+
+.thinking-trace.is-live > .thinking-label {
+    color: var(--color-text-strong);
+}
+
+.thinking-label:hover {
+    background: var(--color-elevated);
+    color: var(--color-text-strong);
+}
+
+.thinking-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-sunken);
+}
+
+.thinking-step {
+    font-size: 12.5px;
+    color: var(--color-text-muted);
 }
 
 .thinking-step.is-live {
-    animation: thinking-pulse 1.2s ease-in-out infinite;
+    animation: thinking-pulse 1.3s ease-in-out infinite;
 }
 
 @keyframes thinking-pulse {
@@ -99,41 +236,154 @@
     50% { opacity: 0.45; }
 }
 
-.thinking-block {
-    margin: 4px 0 0;
-    padding: 6px 8px;
-    background: var(--color-sunken);
+.thinking-prose {
+    white-space: pre-wrap;
+    line-height: 1.55;
     color: var(--color-text);
+}
+
+.thinking-status {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+.thinking-tool {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.thinking-tool-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    list-style: none;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text);
+}
+
+.thinking-tool-name::-webkit-details-marker {
+    display: none;
+}
+
+.thinking-tool-name:hover {
+    background: var(--color-elevated);
+}
+
+.thinking-tool-verb {
+    padding: 1px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
+    font-family: var(--font);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.thinking-tool-verb.is-running {
+    border-color: var(--color-info-border);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+}
+
+.thinking-tool-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-sunken);
+}
+
+.thinking-block {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
     white-space: pre-wrap;
     overflow-x: auto;
+    max-height: 240px;
 }
 
-.terminal-line.success {
-    color: var(--color-syntax-command);
-}
-
-.terminal-line.timestamp {
+.thinking-live {
+    margin-top: 6px;
+    font-size: 12px;
     color: var(--color-text-muted);
+}
+
+.usage-footer {
+    margin-top: 8px;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
     font-size: 11px;
+    font-variant-numeric: tabular-nums;
 }
 
-.terminal-line pre {
-    margin: 8px 0;
-    padding: 8px;
+/* Plain & Debug Reply Surfaces */
+.terminal-plain {
+    padding: 14px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
-    border-radius: var(--radius);
-    overflow-x: auto;
-}
-
-/* Markdown content styling */
-.terminal-line .markdown-content {
-    margin: 8px 0;
-    padding: 12px;
-    background: var(--color-surface);
-    border-radius: var(--radius);
     color: var(--color-text);
-    line-height: 1.6;
+    line-height: 1.65;
+    white-space: pre-wrap;
+}
+
+.terminal-line.error .terminal-plain {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+}
+
+.terminal-line pre,
+.terminal-debug {
+    margin: 8px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-sunken);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
     overflow-x: auto;
+}
+
+/* Markdown Reply Surface */
+.terminal-line .markdown-content {
+    margin: 0;
+    padding: 16px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font);
+    font-size: 13.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+}
+
+.terminal-line .markdown-content > :first-child {
+    margin-top: 0;
+}
+
+.terminal-line .markdown-content > :last-child {
+    margin-bottom: 0;
 }
 
 .terminal-line .markdown-content h1,
@@ -142,26 +392,27 @@
 .terminal-line .markdown-content h4,
 .terminal-line .markdown-content h5,
 .terminal-line .markdown-content h6 {
-    color: var(--color-syntax-command);
-    margin-top: 16px;
+    color: var(--color-text-strong);
+    margin-top: 18px;
     margin-bottom: 8px;
     font-weight: 600;
+    line-height: 1.35;
 }
 
 .terminal-line .markdown-content h1 {
-    font-size: 1.5em;
+    font-size: 17px;
+    padding-bottom: 6px;
     border-bottom: 1px solid var(--color-border);
-    padding-bottom: 8px;
 }
 
 .terminal-line .markdown-content h2 {
-    font-size: 1.3em;
+    font-size: 15px;
+    padding-bottom: 5px;
     border-bottom: 1px solid var(--color-border);
-    padding-bottom: 6px;
 }
 
 .terminal-line .markdown-content h3 {
-    font-size: 1.1em;
+    font-size: 14px;
 }
 
 .terminal-line .markdown-content p {
@@ -175,38 +426,40 @@
 
 .terminal-line .markdown-content em {
     font-style: italic;
-    color: var(--color-code);
+    color: var(--color-text);
 }
 
 .terminal-line .markdown-content code {
+    padding: 1px 5px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
     background: var(--color-sunken);
-    color: var(--color-code);
-    padding: 2px 6px;
-    border-radius: 3px;
+    color: var(--color-text-strong);
     font-family: var(--font-mono);
-    font-size: 0.9em;
+    font-size: 0.88em;
 }
 
 .terminal-line .markdown-content pre {
-    background: var(--color-sunken);
+    margin: 12px 0;
+    padding: 12px 14px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
-    padding: 12px;
+    background: var(--color-sunken);
     overflow-x: auto;
-    margin: 12px 0;
 }
 
 .terminal-line .markdown-content pre code {
-    background: transparent;
     padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--color-text);
-    font-size: 0.9em;
+    font-size: 12px;
 }
 
 .terminal-line .markdown-content ul,
 .terminal-line .markdown-content ol {
     margin: 8px 0;
-    padding-left: 24px;
+    padding-left: 22px;
 }
 
 .terminal-line .markdown-content li {
@@ -214,16 +467,18 @@
 }
 
 .terminal-line .markdown-content blockquote {
-    border-left: 4px solid var(--color-accent);
-    padding-left: 12px;
     margin: 12px 0;
+    padding: 6px 12px;
+    border-left: 2px solid var(--color-active);
+    background: var(--color-elevated);
+    border-radius: 0 var(--radius) var(--radius) 0;
     color: var(--color-text-muted);
-    font-style: italic;
 }
 
 .terminal-line .markdown-content a {
     color: var(--color-link);
     text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .terminal-line .markdown-content a:hover {
@@ -231,26 +486,30 @@
 }
 
 .terminal-line .markdown-content table {
+    width: 100%;
     border-collapse: collapse;
     margin: 12px 0;
-    width: 100%;
+    font-size: 12.5px;
 }
 
 .terminal-line .markdown-content table th,
 .terminal-line .markdown-content table td {
     border: 1px solid var(--color-border);
-    padding: 8px 12px;
+    padding: 7px 10px;
     text-align: left;
+    vertical-align: top;
 }
 
 .terminal-line .markdown-content table th {
     background: var(--color-elevated);
-    color: var(--color-syntax-command);
+    color: var(--color-text-strong);
     font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
 }
 
 .terminal-line .markdown-content table tr:nth-child(even) {
-    background: var(--color-surface);
+    background: var(--color-sunken);
 }
 
 .terminal-line .markdown-content hr {
@@ -259,31 +518,82 @@
     margin: 16px 0;
 }
 
+/* Composer Dock */
+.command-input-wrap {
+    flex: none;
+    padding: 10px 24px 14px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-app);
+}
+
 .command-input-container {
     display: flex;
-    gap: 10px;
-    margin-top: 16px;
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 8px 8px 8px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.command-input-container:focus-within {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent);
 }
 
 .command-input {
     flex: 1;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    padding: 10px 12px;
+    min-width: 0;
+    min-height: 24px;
+    max-height: 160px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
     color: var(--color-text);
-    font-size: 14px;
-    font-family: var(--font-mono);
+    font-family: var(--font);
+    font-size: 13.5px;
+    line-height: 1.45;
+    resize: none;
+    overflow-y: auto;
 }
 
 .command-input:focus {
     outline: none;
-    border-color: var(--color-accent);
-    box-shadow: 0 0 0 1px var(--color-focus);
 }
 
 .command-input::placeholder {
     color: var(--color-text-muted);
 }
 
-.command-input { border-radius: var(--radius-lg); }
+.command-send-btn {
+    flex: none;
+    min-height: 30px;
+    padding: 0 14px;
+}
+
+.command-hint {
+    width: 100%;
+    max-width: 880px;
+    margin: 6px auto 0;
+    color: var(--color-text-muted);
+    font-size: 11px;
+    text-align: right;
+}
+
+@media (max-width: 720px) {
+    .terminal {
+        padding: 14px 14px 20px;
+    }
+
+    .command-input-wrap {
+        padding: 8px 14px 12px;
+    }
+
+    .terminal-line.command {
+        max-width: 92%;
+    }
+}

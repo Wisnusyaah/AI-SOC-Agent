@@ -8,4 +8,4 @@ Alert endpoint yang tidak punya skill khusus. Tentukan apa yang terjadi, siapa p
 - [wajib] aksi: Apa yang dijalankan (command line, path) dan apa yang dilakukan Falcon?
 - izin: Adakah bukti aktivitas ini diizinkan atau tidak?
 - terkait: Adakah alert lain di host ini di sekitar waktu yang sama?
-- reputasi: Apa kata prevalence atau hash file tersebut?
+- reputasi: Bagaimana global_prevalence dan local_prevalence file tersebut menurut data Falcon?
