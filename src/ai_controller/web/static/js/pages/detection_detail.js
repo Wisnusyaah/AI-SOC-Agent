@@ -292,8 +292,18 @@ class DetectionDetail {
                 item.results.forEach((r) => { if (r && r.status === 'found') hits += 1; });
             });
         }
-        if (finding.cti && Array.isArray(finding.cti.iocs)) {
-            finding.cti.iocs.forEach((item) => { if (item && item.status === 'found') hits += 1; });
+        if (finding.cti) {
+            if (Array.isArray(finding.cti.iocs)) {
+                finding.cti.iocs.forEach((item) => { if (item && item.status === 'found') hits += 1; });
+            }
+            if (Array.isArray(finding.cti.watchlist_matches)) {
+                hits += finding.cti.watchlist_matches.length;
+            }
+            if (Array.isArray(finding.cti.cves)) {
+                finding.cti.cves.forEach((cve) => {
+                    if (cve && (cve.cisa_kev || cve.in_techstack)) hits += 1;
+                });
+            }
         }
         return hits;
     }
@@ -752,7 +762,22 @@ class DetectionDetail {
         const hashItems = Array.isArray(finding.intel) ? finding.intel : [];
         const cti = finding.cti;
         const ctiIocs = (cti && Array.isArray(cti.iocs)) ? cti.iocs : [];
+        const entities = (cti && Array.isArray(cti.entities)) ? cti.entities : [];
+        const articles = (cti && Array.isArray(cti.articles)) ? cti.articles : [];
+        const cves = (cti && Array.isArray(cti.cves)) ? cti.cves : [];
+        const watchlist = (cti && Array.isArray(cti.watchlist_matches)) ? cti.watchlist_matches : [];
         if (!hashItems.length && !cti) return;
+
+        if (watchlist.length) {
+            const banner = this.node('div', 'det-watchlist-banner');
+            const left = this.node('div', 'det-watchlist-left');
+            left.append(this.node('span', 'det-watchlist-label', 'Watchlist match'));
+            watchlist.forEach((ta) => {
+                if (ta) left.append(this.node('span', 'det-cti-chip is-ta', `TA: ${ta}`));
+            });
+            banner.append(left, this.node('span', 'det-watchlist-note', 'Tracked on your Vareon client watchlist'));
+            host.append(banner);
+        }
 
         let hashHits = 0;
         let allowlisted = 0;
@@ -776,6 +801,8 @@ class DetectionDetail {
         const d3fendCount = (cti && cti.technique && Array.isArray(cti.technique.countermeasures))
             ? cti.technique.countermeasures.length
             : 0;
+        const kevCount = cves.filter((c) => c && c.cisa_kev).length;
+        const techstackCount = cves.filter((c) => c && c.in_techstack).length;
 
         const strip = this.node('div', 'det-cti-summary');
         const metrics = this.node('div', 'det-cti-summary-metrics');
@@ -786,6 +813,22 @@ class DetectionDetail {
         }
         if (allowlisted > 0) {
             metrics.append(this.node('span', 'det-intel-pill is-allowlisted', `${allowlisted} allowlisted in Vareon`));
+        }
+        if (cves.length > 0) {
+            const cveLabel = kevCount > 0 ? `${cves.length} CVE (${kevCount} KEV)` : `${cves.length} CVE${cves.length === 1 ? '' : 's'}`;
+            metrics.append(this.node('span', `det-intel-pill ${kevCount > 0 ? 'is-found' : 'is-accent'}`, cveLabel));
+        }
+        if (techstackCount > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-accent', 'In client techstack'));
+        }
+        if (entities.length > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-accent', `${entities.length} Vareon ${entities.length === 1 ? 'entity' : 'entities'}`));
+        }
+        if (articles.length > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-info', `${articles.length} related article${articles.length === 1 ? '' : 's'}`));
+        }
+        if (watchlist.length > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-found', `${watchlist.length} watchlist TA${watchlist.length === 1 ? '' : 's'}`));
         }
         if (notFound > 0) {
             metrics.append(this.node('span', 'det-intel-pill is-not-found', `${notFound} not listed`));
@@ -800,11 +843,168 @@ class DetectionDetail {
         host.append(strip);
     }
 
+    renderVareonContextual(host, cti) {
+        if (!cti || cti.error) return;
+        const cves = Array.isArray(cti.cves) ? cti.cves : [];
+        const entities = Array.isArray(cti.entities) ? cti.entities : [];
+        const articles = Array.isArray(cti.articles) ? cti.articles : [];
+        const queries = Array.isArray(cti.artifact_queries) ? cti.artifact_queries : [];
+        const unmatched = queries
+            .filter((q) => q && !q.matched && q.term)
+            .map((q) => String(q.term));
+        if (!cves.length && !entities.length && !articles.length && !unmatched.length) return;
+
+        const panel = this.node('section', 'det-panel det-checks-panel');
+        const head = this.node('div', 'det-panel-head');
+        const headLeft = this.node('div', 'det-panel-head-left');
+        headLeft.append(
+            this.node('h4', null, 'Vareon Contextual Intelligence'),
+            this.node('span', 'det-panel-sub', 'Entities, CVE exposure & related CTI articles'),
+        );
+        head.append(headLeft);
+        panel.append(head);
+
+        if (cves.length) {
+            const sec = this.node('div', 'det-ctx-section');
+            sec.append(this.node('div', 'det-ctx-heading', 'CVE Exposure & PIR Cross-Reference'));
+            cves.forEach((cve) => {
+                if (!cve || !cve.cve_id) return;
+                const priority = Boolean(cve.cisa_kev || cve.in_techstack);
+                const card = this.node('div', `det-ctx-card${priority ? ' is-priority' : ''}`);
+                const ch = this.node('div', 'det-ctx-card-head');
+                ch.append(this.node('span', 'det-ctx-card-title is-mono', String(cve.cve_id)));
+                if (cve.cvss_score != null) {
+                    const sevLabel = cve.severity ? `CVSS ${cve.cvss_score} ${cve.severity}` : `CVSS ${cve.cvss_score}`;
+                    ch.append(this.node('span', 'det-intel-pill is-found', sevLabel));
+                }
+                if (cve.cisa_kev) ch.append(this.node('span', 'det-intel-pill is-found', 'CISA KEV'));
+                if (cve.in_techstack) ch.append(this.node('span', 'det-intel-pill is-accent', 'In client techstack'));
+                if (cve.epss_score != null) ch.append(this.node('span', 'det-cti-chip is-mono', `EPSS ${cve.epss_score}`));
+                if (cve.role) ch.append(this.node('span', 'det-panel-sub', `from ${cve.role}`));
+                card.append(ch);
+                if (cve.summary) card.append(this.node('p', 'det-ctx-desc', String(cve.summary)));
+                const meta = this.node('div', 'det-cti-meta');
+                (Array.isArray(cve.pirs) ? cve.pirs : []).forEach((p) => {
+                    if (p) meta.append(this.node('span', 'det-intel-pill is-info', `PIR: ${p}`));
+                });
+                (Array.isArray(cve.threat_actors) ? cve.threat_actors : []).forEach((ta) => {
+                    if (ta) meta.append(this.node('span', 'det-cti-chip is-ta', `TA: ${ta}`));
+                });
+                (Array.isArray(cve.affected_products) ? cve.affected_products : []).forEach((pr) => {
+                    if (pr) meta.append(this.node('span', 'det-cti-chip', String(pr)));
+                });
+                if (meta.childElementCount) card.append(meta);
+                sec.append(card);
+            });
+            panel.append(sec);
+        }
+
+        if (entities.length) {
+            const sec = this.node('div', 'det-ctx-section');
+            sec.append(this.node('div', 'det-ctx-heading', 'Matched Vareon Entities'));
+            entities.forEach((ent) => {
+                if (!ent || !ent.name) return;
+                const card = this.node('div', 'det-ctx-card');
+                const ch = this.node('div', 'det-ctx-card-head');
+                ch.append(
+                    this.node('span', 'det-ioc-kind', String(ent.type || 'entity')),
+                    this.node('span', 'det-ctx-card-title', String(ent.name)),
+                );
+                if (ent.query) {
+                    const matchSub = ent.role ? `matched "${ent.query}" (${ent.role})` : `matched "${ent.query}"`;
+                    ch.append(this.node('span', 'det-panel-sub', matchSub));
+                }
+                if (ent.watched) ch.append(this.node('span', 'det-intel-pill is-found', 'Watchlist'));
+                if (ent.mentions_30d != null) ch.append(this.node('span', 'det-cti-chip is-mono', `${ent.mentions_30d} mentions (30d)`));
+                if (ent.last_seen) ch.append(this.node('span', 'det-cti-chip is-mono', `last seen ${ent.last_seen}`));
+                card.append(ch);
+                if (ent.description) card.append(this.node('p', 'det-ctx-desc', String(ent.description)));
+                if (Array.isArray(ent.aliases) && ent.aliases.length) {
+                    const meta = this.node('div', 'det-cti-meta');
+                    ent.aliases.forEach((al) => {
+                        if (al) meta.append(this.node('span', 'det-cti-chip', `alias: ${al}`));
+                    });
+                    if (meta.childElementCount) card.append(meta);
+                }
+                sec.append(card);
+            });
+            panel.append(sec);
+        }
+
+        if (articles.length) {
+            const sec = this.node('div', 'det-ctx-section');
+            sec.append(this.node('div', 'det-ctx-heading', `Related CTI Articles (${articles.length})`));
+            const list = this.node('ul', 'det-article-list');
+            articles.forEach((art) => {
+                if (!art || !art.title) return;
+                const li = this.node('li', 'det-article-card');
+                const top = this.node('div', 'det-article-top');
+                const titleText = String(art.title);
+                if (typeof art.url === 'string' && /^https?:\/\//i.test(art.url)) {
+                    const link = this.node('a', 'det-article-link', `${titleText} ↗`);
+                    link.href = art.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    top.append(link);
+                } else {
+                    top.append(this.node('strong', 'det-ctx-card-title', titleText));
+                }
+                const metaText = [art.source, art.posted_on, art.reliability_grade].filter(Boolean).join(' · ');
+                if (metaText) top.append(this.node('span', 'det-article-meta', metaText));
+                li.append(top);
+                if (art.summary) li.append(this.node('p', 'det-article-summary', String(art.summary)));
+                const chips = this.node('div', 'det-cti-meta');
+                (Array.isArray(art.threat_actors) ? art.threat_actors : []).forEach((ta) => {
+                    if (ta) chips.append(this.node('span', 'det-cti-chip is-ta', `TA: ${ta}`));
+                });
+                (Array.isArray(art.ttps) ? art.ttps : []).forEach((ttp) => {
+                    if (ttp) chips.append(this.node('span', 'det-cti-chip is-mono', String(ttp)));
+                });
+                (Array.isArray(art.cves) ? art.cves : []).forEach((cid) => {
+                    if (cid) chips.append(this.node('span', 'det-cti-chip is-mono', String(cid)));
+                });
+                if (chips.childElementCount) li.append(chips);
+                list.append(li);
+            });
+            sec.append(list);
+            panel.append(sec);
+        }
+
+        if (unmatched.length) {
+            panel.append(this.node(
+                'div',
+                'det-ctx-unmatched',
+                `Checked Vareon knowledge base (0 entity/article matches): ${unmatched.join(', ')}`,
+            ));
+        }
+
+        panel.append(this.node(
+            'p',
+            'page-note det-panel-foot',
+            'Contextual threat landscape only — entities and articles explain tools or CVEs globally and never prove execution or authorization on this host.',
+        ));
+        host.append(panel);
+    }
+
     intelTab(host, detail) {
         const finding = detail.finding || {};
         this.renderIntelSummaryStrip(host, finding);
         if (finding.cti) {
-            this.renderVareonCti(host, finding.cti);
+            this.renderVareonContextual(host, finding.cti);
+            const hasIocsOrTech = Boolean(
+                finding.cti.error
+                || (Array.isArray(finding.cti.iocs) && finding.cti.iocs.length)
+                || (finding.cti.technique && Array.isArray(finding.cti.technique.countermeasures) && finding.cti.technique.countermeasures.length),
+            );
+            const hasContextual = Boolean(
+                (Array.isArray(finding.cti.entities) && finding.cti.entities.length)
+                || (Array.isArray(finding.cti.articles) && finding.cti.articles.length)
+                || (Array.isArray(finding.cti.cves) && finding.cti.cves.length)
+                || (Array.isArray(finding.cti.artifact_queries) && finding.cti.artifact_queries.length),
+            );
+            if (hasIocsOrTech || !hasContextual) {
+                this.renderVareonCti(host, finding.cti);
+            }
         }
         const items = finding.intel;
         const panel = this.node('section', 'det-panel det-checks-panel');

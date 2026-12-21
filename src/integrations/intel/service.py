@@ -26,7 +26,7 @@ from ...db.models import CtiLookup, IntelLookup
 from .base import RateLimiter, SourceResult, clean_text
 from .malwarebazaar import MalwareBazaar
 from .threatfox import ThreatFox
-from .vareon import DEFAULT_CLIENT_ID, DEFAULT_TIMEOUT_SECONDS, Vareon, VareonClient, normalize_base_url
+from .vareon import DEFAULT_CLIENT_ID, DEFAULT_TIMEOUT_SECONDS, Vareon, VareonClient, _CVE_ID_RE, _safe_http_url, normalize_base_url
 from .virustotal import VirusTotal
 
 logger = get_logger("sami.intel")
@@ -121,13 +121,20 @@ class CtiCache:
             self._engine = ensure_schema(get_engine())
         return self._engine
 
-    def get(self, ioc_type: str, ioc_value: str, source: str) -> Optional[SourceResult]:
+    def get(
+        self,
+        ioc_type: str,
+        ioc_value: str,
+        source: str,
+        *,
+        max_age: Optional[timedelta] = None,
+    ) -> Optional[SourceResult]:
         key_val = ioc_value[:512]
         with session_scope(self.engine) as session:
             row = session.get(CtiLookup, (ioc_type[:16], key_val, source[:32]))
             if row is None:
                 return None
-            ttl = TTL.get(row.status)
+            ttl = max_age if max_age is not None else TTL.get(row.status)
             if ttl is None or self._now() - row.checked_at > ttl:
                 return None
             return SourceResult(source, row.status, row.summary, dict(row.data or {}))
@@ -171,6 +178,200 @@ def _summarize_d3fend(technique_id: str, payload: Optional[Dict[str, Any]]) -> S
         return SourceResult("Vareon", "not_found", "no D3FEND mapping")
     summary = clean_text(", ".join(names[:4]), 118)
     return SourceResult("Vareon", "found", summary, {"technique_id": technique_id, "countermeasures": items})
+
+
+def _clean_article_card(raw: Any, query: str = "") -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    title = clean_text(raw.get("title") or raw.get("headline") or "", 140)
+    if not title:
+        return None
+    entry: Dict[str, Any] = {"title": title}
+    if query:
+        entry["query"] = clean_text(query, 40)
+    aid = raw.get("id") or raw.get("_id") or raw.get("article_id")
+    if isinstance(aid, int):
+        entry["id"] = aid
+    source = clean_text(raw.get("source") or raw.get("source_name") or "", 48)
+    if source:
+        entry["source"] = source
+    posted = clean_text(raw.get("posted_on") or raw.get("published_at") or raw.get("first_seen_at") or "", 20)
+    if posted:
+        entry["posted_on"] = posted[:10]
+    url = _safe_http_url(raw.get("url"))
+    if url:
+        entry["url"] = url
+    summary = clean_text(raw.get("summary") or raw.get("description") or raw.get("context") or "", 220)
+    if summary:
+        entry["summary"] = summary
+    actors = [clean_text(a, 40) for a in (raw.get("threat_actors") or []) if clean_text(a, 40)][:4]
+    if actors:
+        entry["threat_actors"] = actors
+    ttps = [clean_text(t, 20) for t in (raw.get("ttps") or []) if clean_text(t, 20)][:5]
+    if ttps:
+        entry["ttps"] = ttps
+    cves = [clean_text(c, 24) for c in (raw.get("cves") or []) if clean_text(c, 24)][:4]
+    if cves:
+        entry["cves"] = cves
+    grade = clean_text(raw.get("reliability_grade") or raw.get("admiralty") or "", 8)
+    if grade:
+        entry["reliability_grade"] = grade
+    return entry
+
+
+def _clean_entity_card(raw: Any, query: str = "") -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    name = clean_text(raw.get("name") or "", 64)
+    if not name:
+        return None
+    entry: Dict[str, Any] = {"name": name}
+    if query:
+        entry["query"] = clean_text(query, 40)
+    eid = raw.get("id")
+    if isinstance(eid, int):
+        entry["id"] = eid
+    etype = clean_text(raw.get("type") or "", 24)
+    if etype:
+        entry["type"] = etype
+    aliases = [clean_text(a, 40) for a in (raw.get("aliases") or []) if clean_text(a, 40)][:5]
+    if aliases:
+        entry["aliases"] = aliases
+    desc = clean_text(raw.get("description") or raw.get("profile_summary") or raw.get("summary") or "", 220)
+    if desc:
+        entry["description"] = desc
+    mentions = raw.get("mentions_30d")
+    if isinstance(mentions, int) and not isinstance(mentions, bool):
+        entry["mentions_30d"] = mentions
+    last_seen = clean_text(raw.get("last_seen") or "", 20)
+    if last_seen:
+        entry["last_seen"] = last_seen[:10]
+    if raw.get("watched") is True:
+        entry["watched"] = True
+    return entry
+
+
+def _entity_matches_term(raw: Dict[str, Any], term: str) -> bool:
+    needle = term.strip().lower()
+    if not needle:
+        return False
+    names = [str(raw.get("name") or "").strip().lower()]
+    for alias in raw.get("aliases") or []:
+        if isinstance(alias, str):
+            names.append(alias.strip().lower())
+    for candidate in names:
+        if not candidate:
+            continue
+        if candidate == needle or needle in candidate.split():
+            return True
+    return False
+
+
+def _extract_cve_ids(raw: Any, *, limit: int = 3) -> List[str]:
+    items = raw
+    if isinstance(raw, dict):
+        items = raw.get("cves") or raw.get("items") or raw.get("results") or []
+    if not isinstance(items, list):
+        return []
+    seen: set = set()
+    out: List[str] = []
+    for entry in items:
+        cand = entry if isinstance(entry, str) else (
+            entry.get("cve_id") or entry.get("external_id") or entry.get("name") or entry.get("id")
+            if isinstance(entry, dict)
+            else ""
+        )
+        cid = str(cand or "").strip().upper()
+        if _CVE_ID_RE.match(cid) and cid not in seen:
+            seen.add(cid)
+            out.append(cid)
+            if len(out) >= limit:
+                break
+    return out
+
+
+def _summarize_cve_context(cve_id: str, detail: Optional[Dict[str, Any]], crossref: Optional[Dict[str, Any]]) -> SourceResult:
+    if not isinstance(detail, dict) and not isinstance(crossref, dict):
+        return SourceResult("Vareon", "not_found", "CVE not found")
+    d = detail if isinstance(detail, dict) else {}
+    x = crossref if isinstance(crossref, dict) else {}
+
+    cvss = d.get("cvss_score") if d.get("cvss_score") is not None else d.get("cvss")
+    cvss_val = round(float(cvss), 1) if isinstance(cvss, (int, float)) and not isinstance(cvss, bool) else None
+    severity = clean_text(d.get("severity") or "", 16).upper()
+    epss = d.get("epss_score") if d.get("epss_score") is not None else d.get("epss")
+    epss_val = round(float(epss), 3) if isinstance(epss, (int, float)) and not isinstance(epss, bool) else None
+    cisa_kev = bool(d.get("cisa_kev") or d.get("in_kev") or d.get("kev"))
+    in_techstack = bool(
+        d.get("in_techstack")
+        or d.get("monitored")
+        or d.get("client_affected")
+        or d.get("matches_techstack")
+        or d.get("tech_matched")
+    )
+    summary = clean_text(d.get("summary") or d.get("description") or "", 220)
+
+    products: List[str] = []
+    for p in (d.get("affected_products") or d.get("products") or d.get("vendors") or [])[:5]:
+        text = clean_text(p if isinstance(p, str) else (p.get("name") or p.get("product") if isinstance(p, dict) else ""), 48)
+        if text and text not in products:
+            products.append(text)
+
+    pirs: List[str] = []
+    for pir in (x.get("pirs") or x.get("matched_pirs") or [])[:4]:
+        text = clean_text(pir if isinstance(pir, str) else (pir.get("title") or pir.get("name") if isinstance(pir, dict) else ""), 60)
+        if text and text not in pirs:
+            pirs.append(text)
+
+    actors: List[str] = []
+    for ta in (x.get("threat_actors") or x.get("actors") or d.get("threat_actors") or [])[:5]:
+        text = clean_text(ta if isinstance(ta, str) else (ta.get("name") if isinstance(ta, dict) else ""), 40)
+        if text and text not in actors:
+            actors.append(text)
+
+    raw_articles = x.get("articles") if isinstance(x.get("articles"), list) else (
+        d.get("articles") if isinstance(d.get("articles"), list) else []
+    )
+    articles = [a for a in (_clean_article_card(item, query=cve_id) for item in raw_articles[:3]) if a is not None]
+
+    parts: List[str] = []
+    if cvss_val is not None:
+        parts.append(f"CVSS {cvss_val}" + (f" {severity}" if severity else ""))
+    elif severity:
+        parts.append(severity)
+    if cisa_kev:
+        parts.append("CISA KEV")
+    if in_techstack:
+        parts.append("in client techstack")
+    if epss_val is not None:
+        parts.append(f"EPSS {epss_val}")
+    if pirs:
+        parts.append("PIR: " + ", ".join(pirs[:2]))
+    if actors:
+        parts.append("TA: " + ", ".join(actors[:2]))
+
+    data: Dict[str, Any] = {"cve_id": cve_id}
+    if cvss_val is not None:
+        data["cvss_score"] = cvss_val
+    if severity:
+        data["severity"] = severity
+    if epss_val is not None:
+        data["epss_score"] = epss_val
+    if cisa_kev:
+        data["cisa_kev"] = True
+    if in_techstack:
+        data["in_techstack"] = True
+    if summary:
+        data["summary"] = summary
+    if products:
+        data["affected_products"] = products
+    if pirs:
+        data["pirs"] = pirs
+    if actors:
+        data["threat_actors"] = actors
+    if articles:
+        data["articles"] = articles
+    return SourceResult("Vareon", "found", clean_text("; ".join(parts) or summary or "CVE found in Vareon", 120), data)
 
 
 class IntelService:
@@ -217,8 +418,12 @@ class IntelService:
         self,
         refs: Sequence[Tuple[str, str, str]],
         technique_id: Optional[str] = None,
+        *,
+        artifacts: Sequence[Tuple[str, str]] = (),
+        cves: Sequence[Tuple[str, str]] = (),
+        hash_actors: Sequence[str] = (),
     ) -> Dict[str, Any]:
-        """Look up multi-IOC refs ``(ioc_type, value, role)`` and optional MITRE ``technique_id`` in Vareon.
+        """Look up multi-IOC refs, optional D3FEND technique, contextual entities/articles, CVEs, and watchlist hits.
 
         Uses ``cti_lookups`` cache first, respects a bounded budget, short-circuits live HTTP calls if the
         on-prem Vareon server is unreachable (e.g. off office WiFi), and never raises.
@@ -323,9 +528,353 @@ class IntelService:
                     if tech_res.status == "found":
                         technique_info = {"technique_id": technique_id, **tech_res.data}
                 except Exception as exc:  # noqa: BLE001 - optional enrichment
+                    if type(exc).__name__ in _UNREACHABLE_ERRORS:
+                        unreachable = True
                     logger.debug("Vareon D3FEND lookup failed for %s: %s", technique_id, type(exc).__name__)
 
-        return {"source": "Vareon", "iocs": ioc_results, "technique": technique_info}
+        # Contextual Entity & Related Article enrichment for non-generic artifacts (e.g. artex, chisel, rclone)
+        entities: List[Dict[str, Any]] = []
+        articles: List[Dict[str, Any]] = []
+        artifact_queries: List[Dict[str, Any]] = []
+        chained_cves: List[Tuple[str, str]] = []
+        seen_entities: set = set()
+        seen_articles: set = set()
+
+        def _add_entity(card: Dict[str, Any], role: str) -> None:
+            key = (card.get("id") or card.get("name", "").lower(), card.get("type", ""))
+            if key in seen_entities:
+                return
+            seen_entities.add(key)
+            entities.append({**card, "role": role} if role and "role" not in card else dict(card))
+
+        def _add_article(card: Dict[str, Any]) -> None:
+            if len(articles) >= 5:
+                return
+            key = card.get("id") or card.get("url") or card.get("title", "").lower()
+            if key in seen_articles:
+                return
+            seen_articles.add(key)
+            articles.append(dict(card))
+
+        for term, role in artifacts:
+            norm_term = clean_text(term, 40)
+            if not norm_term:
+                continue
+            art_cached: Optional[SourceResult] = None
+            try:
+                art_cached = cache.get("artifact", norm_term.lower(), self.vareon.name)
+            except Exception:  # noqa: BLE001
+                logger.warning("CTI artifact cache could not be read", exc_info=True)
+
+            if art_cached is not None:
+                ent_list = art_cached.data.get("entities") if isinstance(art_cached.data, dict) else []
+                doc_list = art_cached.data.get("articles") if isinstance(art_cached.data, dict) else []
+                linked_list = art_cached.data.get("linked_cves") if isinstance(art_cached.data, dict) else []
+                for e in (ent_list if isinstance(ent_list, list) else []):
+                    if isinstance(e, dict):
+                        _add_entity(e, role)
+                for a in (doc_list if isinstance(doc_list, list) else []):
+                    if isinstance(a, dict):
+                        _add_article(a)
+                        for cid in _extract_cve_ids(a.get("cves") or [], limit=2):
+                            chained_cves.append((cid, f"linked via {norm_term}"))
+                for cid in _extract_cve_ids(linked_list or [], limit=2):
+                    chained_cves.append((cid, f"linked via {norm_term}"))
+                artifact_queries.append({
+                    "term": norm_term,
+                    "role": role,
+                    "matched": bool(ent_list or doc_list or linked_list),
+                })
+                continue
+
+            if unreachable or (deadline - self._clock()) <= 0:
+                continue
+
+            found_ents: List[Dict[str, Any]] = []
+            found_docs: List[Dict[str, Any]] = []
+            found_linked_cves: List[str] = []
+            req_ok = False
+            try:
+                rem = min(self.vareon.timeout, max(1.0, deadline - self._clock()))
+                resolved = self.vareon.client.resolve_entity(
+                    norm_term,
+                    entity_type="malware,tool,intrusion-set,campaign",
+                    timeout=rem,
+                )
+                req_ok = True
+                if isinstance(resolved, dict) and resolved.get("name"):
+                    card = _clean_entity_card(resolved, query=norm_term)
+                    if card:
+                        found_ents.append(card)
+                elif (deadline - self._clock()) > 0:
+                    listed = self.vareon.client.search_entities(
+                        norm_term,
+                        entity_type="malware,tool,intrusion-set,campaign",
+                        limit=3,
+                        timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                    )
+                    items = listed.get("items") if isinstance(listed, dict) else []
+                    for item in (items if isinstance(items, list) else []):
+                        if isinstance(item, dict) and _entity_matches_term(item, norm_term):
+                            card = _clean_entity_card(item, query=norm_term)
+                            if card:
+                                found_ents.append(card)
+            except Exception as exc:  # noqa: BLE001 - optional enrichment
+                if type(exc).__name__ in _UNREACHABLE_ERRORS:
+                    unreachable = True
+                logger.debug("Vareon entity lookup failed for %s: %s", norm_term, type(exc).__name__)
+
+            if not unreachable and (deadline - self._clock()) > 0:
+                try:
+                    art_body = self.vareon.client.search_articles(
+                        norm_term,
+                        limit=3,
+                        sort="priority",
+                        timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                    )
+                    req_ok = True
+                    raw_arts = art_body.get("articles") if isinstance(art_body, dict) else []
+                    for item in (raw_arts if isinstance(raw_arts, list) else [])[:3]:
+                        card = _clean_article_card(item, query=norm_term)
+                        if card:
+                            found_docs.append(card)
+                except Exception as exc:  # noqa: BLE001 - optional enrichment
+                    if type(exc).__name__ in _UNREACHABLE_ERRORS:
+                        unreachable = True
+                    logger.debug("Vareon article lookup failed for %s: %s", norm_term, type(exc).__name__)
+
+            if not found_docs and found_ents and isinstance(found_ents[0].get("id"), int) and not unreachable and (deadline - self._clock()) > 0:
+                try:
+                    stories_body = self.vareon.client.get_entity_stories(
+                        int(found_ents[0]["id"]),
+                        limit=3,
+                        timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                    )
+                    raw_stories = (
+                        stories_body.get("stories") or stories_body.get("articles") or stories_body.get("items")
+                        if isinstance(stories_body, dict)
+                        else stories_body
+                    )
+                    for item in (raw_stories if isinstance(raw_stories, list) else [])[:3]:
+                        card = _clean_article_card(item, query=norm_term)
+                        if card:
+                            found_docs.append(card)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("Vareon entity stories lookup failed for %s: %s", norm_term, type(exc).__name__)
+
+            # Chain entity -> linked CVEs (plus CVEs cited in matched articles)
+            for doc in found_docs:
+                for cid in _extract_cve_ids(doc.get("cves") or [], limit=2):
+                    if cid not in found_linked_cves:
+                        found_linked_cves.append(cid)
+            if found_ents and isinstance(found_ents[0].get("id"), int) and not unreachable and (deadline - self._clock()) > 0:
+                try:
+                    ent_cves_body = self.vareon.client.get_entity_cves(
+                        int(found_ents[0]["id"]),
+                        limit=3,
+                        timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                    )
+                    for cid in _extract_cve_ids(ent_cves_body, limit=3):
+                        if cid not in found_linked_cves:
+                            found_linked_cves.append(cid)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("Vareon entity CVEs lookup failed for %s: %s", norm_term, type(exc).__name__)
+
+            if req_ok:
+                status = "found" if (found_ents or found_docs or found_linked_cves) else "not_found"
+                summary = (
+                    f"{len(found_ents)} entities, {len(found_docs)} articles"
+                    if status == "found"
+                    else "no entity or article match"
+                )
+                cache_payload: Dict[str, Any] = {
+                    "query": norm_term,
+                    "entities": found_ents,
+                    "articles": found_docs,
+                }
+                if found_linked_cves:
+                    cache_payload["linked_cves"] = found_linked_cves[:3]
+                art_res = SourceResult(self.vareon.name, status, summary, cache_payload)
+                try:
+                    cache.put("artifact", norm_term.lower(), art_res)
+                except Exception:  # noqa: BLE001
+                    logger.warning("CTI artifact cache could not be written", exc_info=True)
+                for e in found_ents:
+                    _add_entity(e, role)
+                for a in found_docs:
+                    _add_article(a)
+                for cid in found_linked_cves[:2]:
+                    chained_cves.append((cid, f"linked via {norm_term}"))
+                artifact_queries.append({
+                    "term": norm_term,
+                    "role": role,
+                    "matched": bool(found_ents or found_docs or found_linked_cves),
+                })
+
+        # Auto CVE Intelligence + Techstack & PIR Crossref (explicit alert CVEs + entity/article linked CVEs)
+        effective_cves: List[Tuple[str, str]] = []
+        seen_cve_ids: set = set()
+        for cve_id, role in list(cves) + chained_cves:
+            norm_cve = clean_text(cve_id, 24).upper()
+            if norm_cve and norm_cve not in seen_cve_ids:
+                seen_cve_ids.add(norm_cve)
+                effective_cves.append((norm_cve, role))
+            if len(effective_cves) >= 3:
+                break
+
+        cve_results: List[Dict[str, Any]] = []
+        for norm_cve, role in effective_cves:
+            cve_cached: Optional[SourceResult] = None
+            try:
+                cve_cached = cache.get("cve", norm_cve, self.vareon.name)
+            except Exception:  # noqa: BLE001
+                logger.warning("CTI CVE cache could not be read", exc_info=True)
+            if cve_cached is not None:
+                if cve_cached.status == "found":
+                    cve_results.append({"cve_id": norm_cve, "role": role, "summary": cve_cached.summary, **cve_cached.data})
+                    for a in (cve_cached.data.get("articles") or []):
+                        if isinstance(a, dict):
+                            _add_article(a)
+                continue
+            if unreachable or (deadline - self._clock()) <= 0:
+                continue
+            try:
+                detail = self.vareon.client.get_cve(
+                    norm_cve,
+                    timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                )
+                crossref = None
+                if (deadline - self._clock()) > 0:
+                    try:
+                        crossref = self.vareon.client.crossref_cve(
+                            norm_cve,
+                            timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                        )
+                    except Exception:  # noqa: BLE001 - optional crossref
+                        crossref = None
+                cve_res = _summarize_cve_context(norm_cve, detail, crossref)
+                # Fallback: if CVE exists but crossref had no articles, search Vareon Newsroom directly by CVE ID.
+                if (
+                    cve_res.status == "found"
+                    and not cve_res.data.get("articles")
+                    and not unreachable
+                    and (deadline - self._clock()) > 0
+                ):
+                    try:
+                        cve_arts_body = self.vareon.client.search_articles(
+                            norm_cve,
+                            limit=3,
+                            sort="priority",
+                            timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock())),
+                        )
+                        raw_cve_arts = cve_arts_body.get("articles") if isinstance(cve_arts_body, dict) else []
+                        cve_art_cards = [
+                            c for c in (_clean_article_card(it, query=norm_cve) for it in (raw_cve_arts if isinstance(raw_cve_arts, list) else [])[:3])
+                            if c is not None
+                        ]
+                        if cve_art_cards:
+                            cve_res.data["articles"] = cve_art_cards
+                    except Exception as exc:  # noqa: BLE001 - optional fallback
+                        logger.debug("Vareon CVE article fallback failed for %s: %s", norm_cve, type(exc).__name__)
+                try:
+                    cache.put("cve", norm_cve, cve_res)
+                except Exception:  # noqa: BLE001
+                    logger.warning("CTI CVE cache could not be written", exc_info=True)
+                if cve_res.status == "found":
+                    cve_results.append({"cve_id": norm_cve, "role": role, "summary": cve_res.summary, **cve_res.data})
+                    for a in (cve_res.data.get("articles") or []):
+                        if isinstance(a, dict):
+                            _add_article(a)
+            except Exception as exc:  # noqa: BLE001 - optional enrichment
+                if type(exc).__name__ in _UNREACHABLE_ERRORS:
+                    unreachable = True
+                logger.debug("Vareon CVE lookup failed for %s: %s", norm_cve, type(exc).__name__)
+
+        # Watchlist Threat Actor Priority Match (only checked when any TA/entity is observed)
+        observed_actors: List[str] = []
+        seen_actor_keys: set = set()
+
+        def _observe_actor(name: Any) -> None:
+            cleaned = clean_text(name or "", 60)
+            if cleaned and cleaned.lower() not in seen_actor_keys:
+                seen_actor_keys.add(cleaned.lower())
+                observed_actors.append(cleaned)
+
+        for a in hash_actors:
+            _observe_actor(a)
+        for item in ioc_results:
+            if item.get("status") == "found":
+                for a in ((item.get("data") or {}).get("threat_actors") or []):
+                    _observe_actor(a)
+        for ent in entities:
+            if ent.get("type") == "intrusion-set":
+                _observe_actor(ent.get("name"))
+                for alias in (ent.get("aliases") or []):
+                    _observe_actor(alias)
+        for art in articles:
+            for a in (art.get("threat_actors") or []):
+                _observe_actor(a)
+        for cve in cve_results:
+            for a in (cve.get("threat_actors") or []):
+                _observe_actor(a)
+
+        watchlist_matches: List[str] = []
+        watched_seen: set = set()
+        for ent in entities:
+            if ent.get("watched") is True and ent.get("name"):
+                nm = str(ent["name"])
+                if nm.lower() not in watched_seen:
+                    watched_seen.add(nm.lower())
+                    watchlist_matches.append(nm)
+
+        if observed_actors and not unreachable:
+            wl_names: Optional[List[str]] = None
+            client_key = self.vareon.client.client_id or DEFAULT_CLIENT_ID
+            try:
+                wl_cached = cache.get("watchlist", client_key, self.vareon.name, max_age=timedelta(hours=1))
+                if wl_cached is not None and isinstance(wl_cached.data.get("names"), list):
+                    wl_names = [str(n) for n in wl_cached.data["names"] if isinstance(n, str)]
+            except Exception:  # noqa: BLE001
+                wl_names = None
+            if wl_names is None and (deadline - self._clock()) > 0:
+                try:
+                    wl_names = self.vareon.client.get_watchlist_names(
+                        timeout=min(self.vareon.timeout, max(1.0, deadline - self._clock()))
+                    )
+                    try:
+                        cache.put(
+                            "watchlist",
+                            client_key,
+                            SourceResult(self.vareon.name, "found", f"{len(wl_names)} watchlist names", {"names": wl_names}),
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+                except Exception as exc:  # noqa: BLE001 - optional watchlist check
+                    logger.debug("Vareon watchlist lookup failed: %s", type(exc).__name__)
+                    wl_names = []
+            wl_lookup = {n.lower(): n for n in (wl_names or [])}
+            for actor in observed_actors:
+                key = actor.lower()
+                if key in wl_lookup and key not in watched_seen:
+                    watched_seen.add(key)
+                    watchlist_matches.append(wl_lookup[key])
+
+        payload: Dict[str, Any] = {
+            "source": "Vareon",
+            "iocs": ioc_results,
+            "technique": technique_info,
+        }
+        if entities:
+            payload["entities"] = entities
+        if articles:
+            payload["articles"] = articles
+        if artifact_queries:
+            payload["artifact_queries"] = artifact_queries
+        if cve_results:
+            payload["cves"] = cve_results
+        if watchlist_matches:
+            payload["watchlist_matches"] = watchlist_matches
+        return payload
 
     # -- internals -----------------------------------------------------------------
     def _one(self, pool: ThreadPoolExecutor, sha256: str, role: str, deadline: float) -> HashIntel:

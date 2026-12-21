@@ -369,6 +369,46 @@ class VareonClient:
             allow_404=True,
         )
 
+    def get_entity_stories(
+        self, entity_id: int, *, limit: int = 3, timeout: Optional[float] = None
+    ) -> Optional[Dict[str, Any]]:
+        return self._get(
+            f"/api/entities/{int(entity_id)}/stories",
+            params={"limit": max(1, min(int(limit), 10))},
+            timeout=timeout,
+            allow_404=True,
+        )
+
+    def get_entity_cves(
+        self, entity_id: int, *, limit: int = 5, timeout: Optional[float] = None
+    ) -> Optional[Dict[str, Any]]:
+        return self._get(
+            f"/api/entities/{int(entity_id)}/cves",
+            params={"limit": max(1, min(int(limit), 20))},
+            timeout=timeout,
+            allow_404=True,
+        )
+
+    def get_watchlist_names(self, *, timeout: Optional[float] = None) -> List[str]:
+        """Return threat actor names on the client's Vareon watchlist (``GET /api/ta/watchlist-names``)."""
+        body = self._get("/api/ta/watchlist-names", timeout=timeout)
+        raw: Any = body
+        if isinstance(body, dict):
+            raw = body.get("names") or body.get("watchlist") or body.get("items") or body.get("actors") or []
+        if not isinstance(raw, list):
+            return []
+        seen: set = set()
+        out: List[str] = []
+        for entry in raw[:200]:
+            name_raw = entry if isinstance(entry, str) else (
+                entry.get("name") or entry.get("actor") if isinstance(entry, dict) else ""
+            )
+            cleaned = clean_text(name_raw or "", 60)
+            if cleaned and cleaned.lower() not in seen:
+                seen.add(cleaned.lower())
+                out.append(cleaned)
+        return out
+
     def get_hunt_pack(
         self,
         anchor_type: str,
@@ -409,11 +449,18 @@ class VareonClient:
         return self._get(f"/api/mitre/d3fend/{quote(clean_id, safe='')}", timeout=timeout, allow_404=True)
 
     def search_articles(
-        self, query: str, *, limit: int = 5, timeout: Optional[float] = None
+        self,
+        query: str,
+        *,
+        limit: int = 5,
+        sort: Optional[str] = None,
+        timeout: Optional[float] = None,
     ) -> Dict[str, Any]:
         params: Dict[str, Any] = {"page_size": max(1, min(int(limit), 20))}
         if query and query.strip():
             params["search"] = query.strip()
+        if sort in ("recent", "priority"):
+            params["sort"] = sort
         return self._get("/api/articles", params=params, timeout=timeout)
 
     def get_ransomware_victims(

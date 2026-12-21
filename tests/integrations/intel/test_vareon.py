@@ -760,3 +760,207 @@ def test_mcp_server_new_vareon_tools_ransomware_briefing_crossref_and_triage_iso
     for blocked_name in ("vareon_ransomware_victims", "vareon_threat_briefing", "vareon_crossref"):
         denied = json.loads(asyncio.run(guarded.call_tool(blocked_name, {})))
         assert "error" in denied and blocked_name in guarded.blocked
+
+
+# -- Contextual Vareon CTI: artifact entity/articles, CVE exposure, & watchlist ------
+def test_artifacts_and_cves_extraction_handles_artex_and_filters_os_noise():
+    from src.triage.intel import artifacts_from_context, cves_from_context
+
+    artex_alert = {
+        "filename": "unzip",
+        "cmdline": "unzip artex-0.7.2-darwin-amd64.zip -d /private/tmp/artex-review/extract",
+        "device": {"hostname": "PID-ITSEC-HZ4831.local"},
+        "quarantined_files": [{"filename": "artex", "sha256": H1}],
+        "description": "ML file detection on artex extracted from archive (ref CVE-2024-3400)",
+    }
+    ngsiem = {
+        "events": [{
+            "#event_simpleName": "NewExecutableWrittenMacV3",
+            "TargetFileName": "/private/tmp/artex-review/extract/artex-0.7.2-darwin-amd64/artex",
+        }]
+    }
+    arts = artifacts_from_context(artex_alert, ngsiem=ngsiem)
+    assert arts == [("artex", "quarantined file")]
+    cves = cves_from_context(artex_alert, ngsiem=ngsiem)
+    assert cves == [("CVE-2024-3400", "alert description")]
+
+    # Sensor testing & standard OS binaries produce zero artifact queries
+    test_alert = {
+        "filename": "bash",
+        "cmdline": "bash falcon_detection_test_linux_mac.sh all",
+        "device": {"hostname": "PID-ITSEC-FG2659.local"},
+    }
+    assert artifacts_from_context(test_alert) == []
+
+    # Versioned offensive tool binary normalizes cleanly
+    chisel_alert = {"filename": "chisel_1.9.1_windows_amd64.exe", "cmdline": "chisel_1.9.1_windows_amd64.exe client"}
+    assert artifacts_from_context(chisel_alert) == [("chisel", "process filename")]
+
+
+def test_contextual_vareon_cti_resolves_artex_entity_articles_cve_and_watchlist_with_caching():
+    calls = []
+
+    class RoutingHttp:
+        def get(self, url, **kwargs):
+            calls.append((url, kwargs.get("params")))
+            if "/api/iocs/sha256/" in url:
+                return FakeResponse(404, {"detail": "IOC not found"})
+            if "/api/entities/resolve" in url:
+                return FakeResponse(200, {
+                    "id": 77,
+                    "type": "tool",
+                    "name": "Artex",
+                    "aliases": ["artex-cli"],
+                    "description": "Dual-use artifact extraction utility sometimes observed in triage and red-team exercises.",
+                    "mentions_30d": 5,
+                    "last_seen": "2026-12-19T00:00:00Z",
+                })
+            if url.endswith("/api/articles"):
+                return FakeResponse(200, {
+                    "total": 1,
+                    "articles": [{
+                        "id": 5001,
+                        "title": "Analysis of Artex Utility in Recent Intrusion Tests",
+                        "source": "APAC CTI Watch",
+                        "posted_on": "2026-12-18",
+                        "url": "https://10.20.30.40/articles/5001",
+                        "summary": "Artex binary observed packaged in ZIP archives during post-exploitation testing.",
+                        "threat_actors": ["UTA0218"],
+                        "ttps": ["T1059.004"],
+                        "reliability_grade": "B2",
+                    }],
+                })
+            if "/api/cve-db/CVE-2024-3400" in url:
+                return FakeResponse(200, {
+                    "cve_id": "CVE-2024-3400",
+                    "cvss_score": 10.0,
+                    "severity": "CRITICAL",
+                    "epss_score": 0.974,
+                    "cisa_kev": True,
+                    "in_techstack": True,
+                    "summary": "Command injection vulnerability in PAN-OS GlobalProtect gateway.",
+                    "affected_products": ["Palo Alto PAN-OS"],
+                })
+            if "/api/crossref/cve/CVE-2024-3400" in url:
+                return FakeResponse(200, {
+                    "cve_id": "CVE-2024-3400",
+                    "pirs": [{"id": 3, "title": "Perimeter Edge Appliances"}],
+                    "threat_actors": ["UTA0218"],
+                    "articles": [],
+                })
+            if "/api/ta/watchlist-names" in url:
+                return FakeResponse(200, {"names": ["UTA0218", "APT28"]})
+            return FakeResponse(404, {"detail": "not found"})
+
+    clock = Clock()
+    vareon = Vareon(BASE, PAT, http=RoutingHttp())
+    service = IntelService([vareon], IntelCache(now=clock), vareon=vareon, cti_cache=CtiCache(now=clock))
+
+    alert = {
+        "sha256": H1,
+        "filename": "unzip",
+        "cmdline": "unzip artex-0.7.2-darwin-amd64.zip --note CVE-2024-3400",
+        "quarantined_files": [{"filename": "artex", "sha256": H1}],
+    }
+    enr = asyncio.run(enrich(service, alert))
+    rec = enr.cti_record
+    assert rec is not None
+    assert rec["entities"][0]["name"] == "Artex" and rec["entities"][0]["type"] == "tool"
+    assert rec["articles"][0]["title"].startswith("Analysis of Artex")
+    assert rec["cves"][0]["cve_id"] == "CVE-2024-3400" and rec["cves"][0]["cisa_kev"] is True and rec["cves"][0]["in_techstack"] is True
+    assert rec["watchlist_matches"] == ["UTA0218"]
+    # Contextual CTI must NEVER fabricate a malicious IOC hit or populate cti_seen
+    assert enr.cti_hit is False and enr.cti_seen == ""
+
+    assert "PRIORITY WATCHLIST MATCH (Vareon client watchlist): UTA0218" in enr.cti_block
+    assert "cve CVE-2024-3400" in enr.cti_block and "IN CLIENT TECHSTACK" in enr.cti_block
+    assert "entity [tool] Artex" in enr.cti_block
+    assert "Analysis of Artex Utility" in enr.cti_block
+
+    # Second run within TTL uses CtiCache with ZERO extra HTTP requests!
+    first_call_count = len(calls)
+    enr2 = asyncio.run(enrich(service, alert))
+    assert len(calls) == first_call_count
+    assert enr2.cti_record["watchlist_matches"] == ["UTA0218"]
+    assert enr2.cti_record["entities"][0]["name"] == "Artex"
+
+
+def test_contextual_vareon_cti_zero_matches_records_clean_miss():
+    class EmptyHttp:
+        def get(self, url, **kwargs):
+            if url.endswith("/api/articles"):
+                return FakeResponse(200, {"total": 0, "articles": []})
+            if url.endswith("/api/entities"):
+                return FakeResponse(200, {"total": 0, "items": []})
+            return FakeResponse(404, {"detail": "not found"})
+
+    clock = Clock()
+    vareon = Vareon(BASE, PAT, http=EmptyHttp())
+    service = IntelService([vareon], IntelCache(now=clock), vareon=vareon, cti_cache=CtiCache(now=clock))
+    enr = asyncio.run(enrich(service, {"quarantined_files": [{"filename": "artex"}]}))
+    assert enr.cti_record is not None
+    assert enr.cti_record["artifact_queries"] == [{"term": "artex", "role": "quarantined file", "matched": False}]
+    assert "Vareon knowledge base (0 entity/article matches): artex" in enr.cti_block
+
+
+def test_contextual_vareon_chaining_entity_to_cve_and_cve_to_articles_fallback():
+    calls = []
+
+    class ChainingHttp:
+        def get(self, url, **kwargs):
+            params = kwargs.get("params") or {}
+            calls.append((url, params))
+            if "/api/entities/resolve" in url:
+                return FakeResponse(200, {"id": 88, "type": "malware", "name": "ScreenConnectLoader", "aliases": ["screenconnect"]})
+            if "/api/entities/88/cves" in url:
+                return FakeResponse(200, {"cves": [{"cve_id": "CVE-2024-1709"}]})
+            if "/api/cve-db/CVE-2024-1709" in url:
+                return FakeResponse(200, {
+                    "cve_id": "CVE-2024-1709",
+                    "cvss_score": 10.0,
+                    "severity": "CRITICAL",
+                    "cisa_kev": True,
+                    "in_techstack": True,
+                    "summary": "Authentication bypass in ConnectWise ScreenConnect.",
+                })
+            if "/api/crossref/cve/CVE-2024-1709" in url:
+                # Crossref has no articles -> must trigger fallback search_articles("CVE-2024-1709")
+                return FakeResponse(200, {"cve_id": "CVE-2024-1709", "pirs": [{"title": "Remote Access Tools"}], "articles": []})
+            if url.endswith("/api/articles") and params.get("search") == "CVE-2024-1709":
+                return FakeResponse(200, {
+                    "total": 1,
+                    "articles": [{
+                        "id": 6002,
+                        "title": "Mass Exploitation of CVE-2024-1709 Observed Across APAC",
+                        "source": "Vareon Newsroom",
+                        "posted_on": "2026-12-19",
+                        "url": "https://10.20.30.40/articles/6002",
+                        "summary": "Attackers deploy payloads minutes after bypassing ScreenConnect auth.",
+                    }],
+                })
+            if url.endswith("/api/articles"):
+                return FakeResponse(200, {"total": 0, "articles": []})
+            return FakeResponse(404, {"detail": "not found"})
+
+    clock = Clock()
+    vareon = Vareon(BASE, PAT, http=ChainingHttp())
+    service = IntelService([vareon], IntelCache(now=clock), vareon=vareon, cti_cache=CtiCache(now=clock))
+
+    # Alert does NOT mention any CVE string — only the tool/artifact name!
+    alert = {"quarantined_files": [{"filename": "screenconnect.exe"}]}
+    enr = asyncio.run(enrich(service, alert))
+    rec = enr.cti_record
+    assert rec is not None
+    assert rec["entities"][0]["name"] == "ScreenConnectLoader"
+    assert rec["cves"][0]["cve_id"] == "CVE-2024-1709"
+    assert rec["cves"][0]["role"] == "linked via screenconnect"
+    assert rec["cves"][0]["cisa_kev"] is True and rec["cves"][0]["in_techstack"] is True
+    assert any(a["id"] == 6002 and "CVE-2024-1709" in a["title"] for a in rec["articles"])
+    assert "cve CVE-2024-1709" in enr.cti_block and "Mass Exploitation of CVE-2024-1709" in enr.cti_block
+
+    # Re-run hits cache with zero extra HTTP calls
+    first_count = len(calls)
+    enr2 = asyncio.run(enrich(service, alert))
+    assert len(calls) == first_count
+    assert enr2.cti_record["cves"][0]["cve_id"] == "CVE-2024-1709"
+    assert any(a["id"] == 6002 for a in enr2.cti_record["articles"])

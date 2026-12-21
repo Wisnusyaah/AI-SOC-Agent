@@ -29,7 +29,9 @@ logger = get_logger("sami.triage.intel")
 
 MAX_HASHES = 5
 MAX_CTI_IOCS = 10
-MAX_CTI_BLOCK_CHARS = 6000
+MAX_CTI_ARTIFACTS = 2
+MAX_CTI_CVES = 2
+MAX_CTI_BLOCK_CHARS = 7500
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _MD5 = re.compile(r"^[0-9a-f]{32}$")
@@ -38,6 +40,54 @@ _URL_FIND = re.compile(r"\bhttps?://[^\s\"'<>]+", re.IGNORECASE)
 _IP4_FIND = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
 _DOMAIN_FIND = re.compile(r"\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,18}\b")
 _TECHNIQUE_FIND = re.compile(r"\b(T\d{4}(?:\.\d{3})?)\b", re.IGNORECASE)
+_CVE_FIND = re.compile(r"\b(CVE-\d{4}-\d{4,7})\b", re.IGNORECASE)
+_ARTIFACT_FILE_FIND = re.compile(
+    r"([A-Za-z][A-Za-z0-9._-]{2,64}\.(?:exe|dll|bin|elf|macho|ps1|sh|bat|vbs|zip|tar\.gz|tgz|7z|rar|dmg|pkg|msi|deb|rpm|jar|apk|scr|com))\b",
+    re.IGNORECASE,
+)
+_HEX_LIKE = re.compile(r"^[0-9a-f]{6,}$")
+_ARTIFACT_EXT_RE = re.compile(
+    r"(?:\.tar\.gz|\.(?:exe|dll|sys|bin|elf|macho|ps1|sh|bat|cmd|vbs|js|py|zip|tgz|gz|7z|rar|dmg|pkg|msi|deb|rpm|jar|apk|scr|com|pif|lnk|app))$",
+    re.IGNORECASE,
+)
+_ARTIFACT_VERSION_RE = re.compile(r"[-_.]v?\d+(?:[._-]\d+)*(?:[-_.](?:darwin|linux|win|windows|macos|osx|amd64|arm64|x86_64|x64|x86|386|win64|win32))*$", re.IGNORECASE)
+_ARTIFACT_PLATFORM_RE = re.compile(r"[-_.](?:darwin|linux|win|windows|macos|osx|amd64|arm64|x86_64|x64|x86|win64|win32)$", re.IGNORECASE)
+_SENSOR_TEST_PREFIXES = ("demo", "testtrigger", "crowdstrike_test", "falcon_detection_test", "eicar")
+
+_GENERIC_ARTIFACT_NAMES = frozenset({
+    "cmd", "powershell", "pwsh", "bash", "zsh", "sh", "dash", "csh", "fish",
+    "python", "python3", "perl", "ruby", "node", "npm", "npx", "java", "javaw", "dotnet",
+    "go", "cargo", "rustc", "gcc", "clang", "make", "cmake",
+    "curl", "wget", "ssh", "scp", "sftp", "rsync", "git", "svn",
+    "tar", "gzip", "gunzip", "unzip", "zip", "7z", "7za", "bzip2", "xz",
+    "svchost", "explorer", "rundll32", "regsvr32", "mshta", "wscript", "cscript", "wmic",
+    "msiexec", "schtasks", "net", "net1", "netsh", "ipconfig", "ping", "nslookup",
+    "whoami", "hostname", "tasklist", "taskkill", "certutil", "bitsadmin", "reg", "regedit",
+    "attrib", "xcopy", "robocopy", "findstr", "icacls", "takeown", "conhost", "csrss",
+    "lsass", "services", "wininit", "winlogon", "smss", "spoolsv", "dllhost", "taskhostw",
+    "sihost", "ctfmon", "searchindexer", "runtimebroker", "backgroundtaskhost",
+    "chrome", "msedge", "firefox", "safari", "code", "slack", "teams", "zoom", "outlook",
+    "winword", "excel", "powerpnt", "acrobat", "onedrive", "dropbox",
+    "docker", "kubectl", "helm", "terraform", "ansible",
+    "sudo", "cron", "crond", "systemd", "launchd", "osascript", "open",
+    "chmod", "chown", "grep", "awk", "sed", "find", "xargs", "pkill", "lsof",
+    "head", "tail", "sort", "uniq", "base64", "openssl", "ncat", "socat", "telnet",
+    "screen", "tmux", "nano", "less", "more", "apt-get", "brew", "pip", "pip3",
+    "falcon", "csfalconservice", "crowdstrike",
+    "setup", "install", "installer", "update", "updater", "helper", "agent", "client",
+    "server", "service", "daemon", "worker", "runner", "launcher", "loader",
+    "test", "demo", "sample", "temp", "main", "index", "config", "data", "file",
+    "script", "payload", "dropper", "malware", "unknown", "default", "system",
+    "windows", "linux", "macos", "darwin", "release", "debug", "build", "review",
+    "extract", "archive", "backup", "download", "downloads", "desktop", "documents",
+    "users", "local", "private", "public", "shared", "common", "program", "files",
+    "stage", "stage1", "stage2", "drop", "output", "input", "package", "bundle",
+})
+
+_NGSIEM_EXEC_EVENTS = frozenset({
+    "newexecutablewritten", "machofilewritten", "pefilewritten", "elffilewritten",
+    "quarantinedfile", "processrollup2",
+})
 
 _SKIP_DOMAIN_TLDS = frozenset({
     "exe", "dll", "sys", "bat", "cmd", "ps1", "vbs", "js", "sh", "py", "tmp", "log", "txt",
@@ -156,6 +206,151 @@ def hashes_from_alert(alert: Dict[str, Any], detection: Optional[Dict[str, Any]]
         seen.add(sha256)
         refs.append((sha256, clean_text(f"{kind} {filename}" if filename else kind)))
     return refs[:limit]
+
+
+def _normalize_artifact_name(raw: Any, hostname_parts: Collection[str] = ()) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    base = raw.strip().strip("\"'`()[]{}").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not base:
+        return None
+    name = _ARTIFACT_EXT_RE.sub("", base).strip()
+    name = _ARTIFACT_VERSION_RE.sub("", name).strip("-_.")
+    while True:
+        trimmed = _ARTIFACT_PLATFORM_RE.sub("", name).strip("-_.")
+        if trimmed == name:
+            break
+        name = trimmed
+    low = name.lower()
+    if len(low) < 4 or len(low) > 40:
+        return None
+    if not re.match(r"^[a-z][a-z0-9._-]{3,39}$", low):
+        return None
+    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")):
+        return None
+    if low in _GENERIC_ARTIFACT_NAMES:
+        return None
+    if any(low.startswith(prefix) for prefix in _SENSOR_TEST_PREFIXES):
+        return None
+    if low in hostname_parts:
+        return None
+    return low
+
+
+def artifacts_from_context(
+    alert: Dict[str, Any],
+    detection: Optional[Dict[str, Any]] = None,
+    ngsiem: Optional[Dict[str, Any]] = None,
+    *,
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
+    limit: int = MAX_CTI_ARTIFACTS,
+) -> List[Tuple[str, str]]:
+    """Extract up to ``limit`` non-generic artifact/tool/malware names for Vareon entity & article lookup.
+
+    Filters out standard OS utilities, shells, short/hex names, sensor test patterns, and endpoint hostnames
+    so contextual CTI queries stay high-signal and never leak host names.
+    """
+    device = alert.get("device") if isinstance(alert.get("device"), dict) else {}
+    payload = (detection or {}).get("payload") if isinstance(detection, dict) else {}
+    hostname = str(device.get("hostname") or (payload or {}).get("hostname") or "").strip().lower()
+    host_parts = {p for p in re.split(r"[.\-_]+", hostname) if len(p) >= 4}
+    if hostname:
+        host_parts.add(hostname)
+
+    seen: set = set()
+    out: List[Tuple[str, str]] = []
+
+    def add(raw: Any, role: str) -> None:
+        if len(out) >= limit:
+            return
+        norm = _normalize_artifact_name(raw, host_parts)
+        if not norm or norm in seen:
+            return
+        seen.add(norm)
+        out.append((norm, clean_text(role, 40)))
+
+    # 1. Quarantined files (highest signal — e.g. ML-quarantined binaries like 'artex')
+    for qfile in alert.get("quarantined_files") or []:
+        if isinstance(qfile, dict):
+            add(qfile.get("filename") or qfile.get("name") or qfile.get("path"), "quarantined file")
+
+    # 2. Explicit malware family / non-generic process filename
+    add(alert.get("malware_family"), "malware family")
+    add(alert.get("filename"), "process filename")
+
+    # 3. Written executable filenames in NGSIEM telemetry
+    events = (ngsiem or {}).get("events") if isinstance(ngsiem, dict) else None
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            ev_name = str(event.get("#event_simpleName") or event.get("event_simpleName") or "").lower()
+            if not any(ev_name.startswith(prefix) for prefix in _NGSIEM_EXEC_EVENTS):
+                continue
+            for key in ("TargetFileName", "FileName", "ImageFileName"):
+                if event.get(key):
+                    add(event.get(key), "NGSIEM executable")
+
+    # 4. Archive/executable filenames referenced in command line & decoded payloads (excluding URLs)
+    def scan_cmd(text: Any, role: str) -> None:
+        if not isinstance(text, str) or not text.strip():
+            return
+        cleaned = _URL_FIND.sub(" ", text)
+        for match in _ARTIFACT_FILE_FIND.findall(cleaned):
+            add(match, role)
+
+    scan_cmd(alert.get("cmdline"), "cmdline artifact")
+    for item in decoded_artifacts or ():
+        if isinstance(item, dict):
+            scan_cmd(item.get("decoded"), "decoded cmdline")
+
+    return out[:limit]
+
+
+def cves_from_context(
+    alert: Dict[str, Any],
+    detection: Optional[Dict[str, Any]] = None,
+    ngsiem: Optional[Dict[str, Any]] = None,
+    *,
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
+    limit: int = MAX_CTI_CVES,
+) -> List[Tuple[str, str]]:
+    """Extract up to ``limit`` deduplicated ``(CVE-YYYY-NNNNN, role)`` references from alert and telemetry."""
+    seen: set = set()
+    out: List[Tuple[str, str]] = []
+
+    def scan(text: Any, role: str) -> None:
+        if len(out) >= limit or not isinstance(text, str) or not text.strip():
+            return
+        for match in _CVE_FIND.findall(text):
+            cid = match.upper()
+            if cid in seen:
+                continue
+            seen.add(cid)
+            out.append((cid, clean_text(role, 40)))
+            if len(out) >= limit:
+                return
+
+    for field, role in (
+        ("description", "alert description"),
+        ("display_name", "alert name"),
+        ("pattern_name", "alert rule"),
+        ("cmdline", "cmdline"),
+    ):
+        scan(alert.get(field), role)
+    if isinstance(detection, dict):
+        scan(detection.get("description"), "alert description")
+    for item in decoded_artifacts or ():
+        if isinstance(item, dict):
+            scan(item.get("decoded"), "decoded cmdline")
+    events = (ngsiem or {}).get("events") if isinstance(ngsiem, dict) else None
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            for key in ("CommandLine", "RequestURL", "TargetFileName", "Description"):
+                scan(event.get(key), f"NGSIEM {key}")
+    return out[:limit]
 
 
 def technique_id_from_alert(alert: Dict[str, Any]) -> Optional[str]:
@@ -288,6 +483,151 @@ def iocs_from_context(
     return refs[:limit]
 
 
+def _normalize_artifact_name(raw: Any, hostname_parts: Collection[str] = ()) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    base = raw.strip().strip("\"'`()[]{}").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not base:
+        return None
+    name = _ARTIFACT_EXT_RE.sub("", base).strip()
+    name = _ARTIFACT_VERSION_RE.sub("", name).strip("-_.")
+    while True:
+        trimmed = _ARTIFACT_PLATFORM_RE.sub("", name).strip("-_.")
+        if trimmed == name:
+            break
+        name = trimmed
+    low = name.lower()
+    if len(low) < 4 or len(low) > 40:
+        return None
+    if not re.match(r"^[a-z][a-z0-9._-]{3,39}$", low):
+        return None
+    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")):
+        return None
+    if low in _GENERIC_ARTIFACT_NAMES:
+        return None
+    if any(low.startswith(prefix) for prefix in _SENSOR_TEST_PREFIXES):
+        return None
+    if low in hostname_parts:
+        return None
+    return low
+
+
+def artifacts_from_context(
+    alert: Dict[str, Any],
+    detection: Optional[Dict[str, Any]] = None,
+    ngsiem: Optional[Dict[str, Any]] = None,
+    *,
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
+    limit: int = MAX_CTI_ARTIFACTS,
+) -> List[Tuple[str, str]]:
+    """Extract up to ``limit`` non-generic artifact/tool/malware names for Vareon entity & article lookup.
+
+    Filters out standard OS utilities, shells, short/hex names, sensor test patterns, and endpoint hostnames
+    so contextual CTI queries stay high-signal and never leak host names.
+    """
+    device = alert.get("device") if isinstance(alert.get("device"), dict) else {}
+    payload = (detection or {}).get("payload") if isinstance(detection, dict) else {}
+    hostname = str(device.get("hostname") or (payload or {}).get("hostname") or "").strip().lower()
+    host_parts = {p for p in re.split(r"[.\-_]+", hostname) if len(p) >= 4}
+    if hostname:
+        host_parts.add(hostname)
+
+    seen: set = set()
+    out: List[Tuple[str, str]] = []
+
+    def add(raw: Any, role: str) -> None:
+        if len(out) >= limit:
+            return
+        norm = _normalize_artifact_name(raw, host_parts)
+        if not norm or norm in seen:
+            return
+        seen.add(norm)
+        out.append((norm, clean_text(role, 40)))
+
+    # 1. Quarantined files (highest signal — e.g. ML-quarantined binaries like 'artex')
+    for qfile in alert.get("quarantined_files") or []:
+        if isinstance(qfile, dict):
+            add(qfile.get("filename") or qfile.get("name") or qfile.get("path"), "quarantined file")
+
+    # 2. Explicit malware family / non-generic process filename
+    add(alert.get("malware_family"), "malware family")
+    add(alert.get("filename"), "process filename")
+
+    # 3. Written executable filenames in NGSIEM telemetry
+    events = (ngsiem or {}).get("events") if isinstance(ngsiem, dict) else None
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            ev_name = str(event.get("#event_simpleName") or event.get("event_simpleName") or "").lower()
+            if not any(ev_name.startswith(prefix) for prefix in _NGSIEM_EXEC_EVENTS):
+                continue
+            for key in ("TargetFileName", "FileName", "ImageFileName"):
+                if event.get(key):
+                    add(event.get(key), "NGSIEM executable")
+
+    # 4. Archive/executable filenames referenced in command line & decoded payloads (excluding URLs)
+    def scan_cmd(text: Any, role: str) -> None:
+        if not isinstance(text, str) or not text.strip():
+            return
+        cleaned = _URL_FIND.sub(" ", text)
+        for match in _ARTIFACT_FILE_FIND.findall(cleaned):
+            add(match, role)
+
+    scan_cmd(alert.get("cmdline"), "cmdline artifact")
+    for item in decoded_artifacts or ():
+        if isinstance(item, dict):
+            scan_cmd(item.get("decoded"), "decoded cmdline")
+
+    return out[:limit]
+
+
+def cves_from_context(
+    alert: Dict[str, Any],
+    detection: Optional[Dict[str, Any]] = None,
+    ngsiem: Optional[Dict[str, Any]] = None,
+    *,
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
+    limit: int = MAX_CTI_CVES,
+) -> List[Tuple[str, str]]:
+    """Extract up to ``limit`` deduplicated ``(CVE-YYYY-NNNNN, role)`` references from alert and telemetry."""
+    seen: set = set()
+    out: List[Tuple[str, str]] = []
+
+    def scan(text: Any, role: str) -> None:
+        if len(out) >= limit or not isinstance(text, str) or not text.strip():
+            return
+        for match in _CVE_FIND.findall(text):
+            cid = match.upper()
+            if cid in seen:
+                continue
+            seen.add(cid)
+            out.append((cid, clean_text(role, 40)))
+            if len(out) >= limit:
+                return
+
+    for field, role in (
+        ("description", "alert description"),
+        ("display_name", "alert name"),
+        ("pattern_name", "alert rule"),
+        ("cmdline", "cmdline"),
+    ):
+        scan(alert.get(field), role)
+    if isinstance(detection, dict):
+        scan(detection.get("description"), "alert description")
+    for item in decoded_artifacts or ():
+        if isinstance(item, dict):
+            scan(item.get("decoded"), "decoded cmdline")
+    events = (ngsiem or {}).get("events") if isinstance(ngsiem, dict) else None
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            for key in ("CommandLine", "RequestURL", "TargetFileName", "Description"):
+                scan(event.get(key), f"NGSIEM {key}")
+    return out[:limit]
+
+
 def _line(result: Any) -> str:
     summary = clean_text(result.summary, 120)
     if result.status == "skipped":
@@ -308,19 +648,37 @@ def render_block(items: Sequence[HashIntel]) -> str:
 
 
 def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLOCK_CHARS) -> str:
-    """Render sanitized Vareon multi-IOC and D3FEND context inside ``<cti_data>`` with a hard char cap.
+    """Render sanitized Vareon multi-IOC, contextual entities/articles, CVE exposure, watchlist, and D3FEND inside ``<cti_data>``.
 
     Malicious hits, allowlisted entries, errors, and skipped checks are shown in full detail; ``not_found``
     IOCs are grouped into a single concise line to reduce prompt noise while preserving lookup coverage.
     """
-    iocs = cti_record.get("iocs") if isinstance(cti_record, dict) else None
-    technique = cti_record.get("technique") if isinstance(cti_record, dict) else None
+    if not isinstance(cti_record, dict):
+        return ""
+    iocs = cti_record.get("iocs")
+    technique = cti_record.get("technique")
+    entities = cti_record.get("entities")
+    articles = cti_record.get("articles")
+    artifact_queries = cti_record.get("artifact_queries")
+    cves = cti_record.get("cves")
+    watchlist_matches = cti_record.get("watchlist_matches")
+
     has_iocs = isinstance(iocs, list) and bool(iocs)
     has_tech = isinstance(technique, dict) and bool(technique.get("countermeasures"))
-    if not has_iocs and not has_tech:
+    has_entities = isinstance(entities, list) and bool(entities)
+    has_articles = isinstance(articles, list) and bool(articles)
+    has_queries = isinstance(artifact_queries, list) and bool(artifact_queries)
+    has_cves = isinstance(cves, list) and bool(cves)
+    has_watchlist = isinstance(watchlist_matches, list) and bool(watchlist_matches)
+    if not any((has_iocs, has_tech, has_entities, has_articles, has_queries, has_cves, has_watchlist)):
         return ""
 
     lines: List[str] = ["<cti_data>"]
+    if has_watchlist:
+        names = [clean_text(w, 60) for w in watchlist_matches if clean_text(w, 60)][:6]
+        if names:
+            lines.append("PRIORITY WATCHLIST MATCH (Vareon client watchlist): " + ", ".join(names))
+
     not_found_items: List[str] = []
     if has_iocs:
         for entry in iocs:
@@ -356,6 +714,91 @@ def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLO
                         lines.append(f"  {source} articles: " + "; ".join(titles))
         if not_found_items:
             lines.append(f"not found in Vareon ({len(not_found_items)}): " + ", ".join(not_found_items))
+
+    if has_cves:
+        for cve in cves[:3]:
+            if not isinstance(cve, dict) or not cve.get("cve_id"):
+                continue
+            cid = clean_text(cve.get("cve_id"), 24)
+            role = clean_text(cve.get("role") or "alert", 40)
+            summary = clean_text(cve.get("summary") or "", 160)
+            flags: List[str] = []
+            if cve.get("cvss_score") is not None:
+                sev = clean_text(cve.get("severity") or "", 16)
+                flags.append(f"CVSS {cve['cvss_score']}" + (f" {sev}" if sev else ""))
+            if cve.get("cisa_kev"):
+                flags.append("CISA KEV")
+            if cve.get("in_techstack"):
+                flags.append("IN CLIENT TECHSTACK")
+            if cve.get("epss_score") is not None:
+                flags.append(f"EPSS {cve['epss_score']}")
+            lines.append(f"cve {cid}  ({role}): " + ("; ".join(flags) if flags else "listed in Vareon"))
+            if summary:
+                lines.append(f"  summary: {summary}")
+            pirs = [clean_text(p, 50) for p in (cve.get("pirs") or []) if clean_text(p, 50)][:3]
+            tas = [clean_text(t, 40) for t in (cve.get("threat_actors") or []) if clean_text(t, 40)][:4]
+            if pirs or tas:
+                extra = []
+                if pirs:
+                    extra.append("PIR: " + ", ".join(pirs))
+                if tas:
+                    extra.append("TA: " + ", ".join(tas))
+                lines.append("  crossref: " + "; ".join(extra))
+
+    if has_entities:
+        for ent in entities[:4]:
+            if not isinstance(ent, dict) or not ent.get("name"):
+                continue
+            etype = clean_text(ent.get("type") or "entity", 24)
+            ename = clean_text(ent.get("name"), 64)
+            qterm = clean_text(ent.get("query") or "", 40)
+            meta_parts: List[str] = []
+            if ent.get("watched"):
+                meta_parts.append("WATCHLIST")
+            if ent.get("mentions_30d") is not None:
+                meta_parts.append(f"mentions_30d={ent['mentions_30d']}")
+            aliases = [clean_text(a, 32) for a in (ent.get("aliases") or []) if clean_text(a, 32)][:3]
+            if aliases:
+                meta_parts.append("aliases: " + ", ".join(aliases))
+            head = f"entity [{etype}] {ename}" + (f" (matched '{qterm}')" if qterm else "")
+            if meta_parts:
+                head += " — " + "; ".join(meta_parts)
+            lines.append(head)
+            desc = clean_text(ent.get("description") or "", 180)
+            if desc:
+                lines.append(f"  profile: {desc}")
+
+    if has_articles:
+        lines.append("related CTI articles (external landscape context only, not proof of host execution):")
+        for art in articles[:4]:
+            if not isinstance(art, dict) or not art.get("title"):
+                continue
+            title = clean_text(art.get("title"), 120)
+            src = clean_text(art.get("source") or "Vareon", 36)
+            posted = clean_text(art.get("posted_on") or "", 12)
+            tag = f"{posted} | {src}" if posted else src
+            lines.append(f"  - [{tag}] {title}")
+            asum = clean_text(art.get("summary") or "", 160)
+            if asum:
+                lines.append(f"    {asum}")
+            tas = [clean_text(t, 32) for t in (art.get("threat_actors") or []) if clean_text(t, 32)][:3]
+            ttps = [clean_text(t, 16) for t in (art.get("ttps") or []) if clean_text(t, 16)][:4]
+            if tas or ttps:
+                bits = []
+                if tas:
+                    bits.append("TA: " + ", ".join(tas))
+                if ttps:
+                    bits.append("TTP: " + ", ".join(ttps))
+                lines.append("    " + "; ".join(bits))
+
+    if has_queries:
+        unmatched = [
+            clean_text(q.get("term") or "", 40)
+            for q in artifact_queries
+            if isinstance(q, dict) and not q.get("matched") and clean_text(q.get("term") or "", 40)
+        ]
+        if unmatched:
+            lines.append("Vareon knowledge base (0 entity/article matches): " + ", ".join(unmatched))
 
     if has_tech:
         tid = clean_text(technique.get("technique_id") or "", 20)
@@ -449,9 +892,38 @@ async def enrich(
             decoded_artifacts=decoded_artifacts,
         )
         technique_id = technique_id_from_alert(alert)
-        if extra_refs or technique_id:
+        artifact_refs = artifacts_from_context(
+            alert,
+            detection,
+            ngsiem,
+            decoded_artifacts=decoded_artifacts,
+        )
+        cve_refs = cves_from_context(
+            alert,
+            detection,
+            ngsiem,
+            decoded_artifacts=decoded_artifacts,
+        )
+        hash_actors: List[str] = []
+        for item in hash_record or []:
+            if not isinstance(item, dict):
+                continue
+            for res in item.get("results") or []:
+                if isinstance(res, dict) and res.get("status") == "found":
+                    for ta in ((res.get("data") or {}).get("threat_actors") or []):
+                        if isinstance(ta, str) and ta.strip():
+                            hash_actors.append(ta.strip())
+
+        if extra_refs or technique_id or artifact_refs or cve_refs or hash_actors:
             try:
-                cti_record = await asyncio.to_thread(service.lookup_cti, extra_refs, technique_id)
+                cti_record = await asyncio.to_thread(
+                    service.lookup_cti,
+                    extra_refs,
+                    technique_id,
+                    artifacts=artifact_refs,
+                    cves=cve_refs,
+                    hash_actors=hash_actors,
+                )
                 cti_block = render_cti_block(cti_record)
                 cti_hits = [
                     item

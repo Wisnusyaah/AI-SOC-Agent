@@ -310,7 +310,10 @@ Integrasi Vareon di `AI-SOC-Agent` (dikonfigurasi lewat **Settings → Integrati
 
 - **Auto-Triage Enrichment (otomatis & di-cache lokal di tabel `cti_lookups`)**:
   - `GET /api/iocs/sha256/{hash}` — sebagai sumber **Tier 1** sebelum VirusTotal (Tier 2).
-  - `GET /api/iocs/{type}/{value}` & `GET /api/iocs?ioc_type=url&search=...` — multi-IOC enrichment dari alert, command line, dan telemetry NGSIEM (IP publik, domain eksternal, URL, MD5, SHA256 tambahan).
+  - `GET /api/iocs/{type}/{value}` & `GET /api/iocs?ioc_type=url&search=...` — multi-IOC enrichment dari alert, command line, decoded payload, dan telemetry NGSIEM (IP publik, domain eksternal, URL, MD5, SHA256 tambahan).
+  - `GET /api/entities/resolve`, `GET /api/entities`, `GET /api/articles`, `GET /api/entities/{id}/stories`, & `GET /api/entities/{id}/cves` — contextual lookup entitas (malware/tool/TA), CVE tertaut, dan artikel CTI terkait untuk artefak non-generik (mis. binary karantina seperti `artex`, `chisel`, `rclone`), lengkap dengan stoplist binary OS anti-noise.
+  - `GET /api/cve-db/{cve_id}` & `GET /api/crossref/cve/{cve_id}` — auto-enrichment CVE (CVSS, CISA KEV, EPSS, status techstack internal, PIR terkait).
+  - `GET /api/ta/watchlist-names` — pencocokan otomatis Threat Actor terhadap watchlist organisasi (`X-Client-ID`, di-cache 1 jam).
   - `GET /api/mitre/d3fend/{technique_id}` — countermeasures MITRE D3FEND untuk teknik pada alert.
 - **Interactive Sessions Chat (10 MCP Tools Read-Only)**:
   - `vareon_lookup_ioc` → `/api/iocs/{type}/{value}` + `/api/iocs/ta-links/{type}/{value}`
