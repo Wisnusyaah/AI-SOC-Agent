@@ -29,8 +29,15 @@
     "request_timeout_seconds": 180
   },
   "intel": {
-    "_comment": "Optional file-hash lookups for the triage (see README, IOC enrichment). Only the SHA256 is sent. With both keys empty the step is skipped. abusech is one key for MalwareBazaar and ThreatFox (https://auth.abuse.ch/). vt_requests_per_minute 0 means no limit (licensed key).",
+    "_comment": "Optional threat-intel enrichment for triage and interactive Sessions chat. Vareon uses a read-only Personal Access Token (vrp_...) on your on-prem Vareon server (verify_ssl false for self-signed certs). Public sources only receive SHA256 hashes. abusech is one key for MalwareBazaar and ThreatFox (https://auth.abuse.ch/). vt_requests_per_minute 0 means no limit (licensed key).",
     "enabled": true,
+    "vareon": {
+      "base_url": "",
+      "api_key": "",
+      "verify_ssl": false,
+      "client_id": "default",
+      "timeout_seconds": 10
+    },
     "virustotal": { "api_key": "" },
     "abusech": { "api_key": "" },
     "vt_requests_per_minute": 4

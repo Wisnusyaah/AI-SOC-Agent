@@ -97,6 +97,9 @@ def _config_to_dict(config: SamiConfig) -> Dict[str, Any]:
             "request_timeout_seconds": config.general.request_timeout_seconds,
         }
 
+    if config.intel is not None:
+        result["intel"] = config.intel
+
     return result
 
 
@@ -165,6 +168,8 @@ def _dict_to_config(data: Dict[str, Any]) -> SamiConfig:
             request_timeout_seconds=int(general_data.get("request_timeout_seconds", DEFAULT_REQUEST_TIMEOUT_SECONDS)),
         )
 
+    intel_cfg = dict(data["intel"]) if isinstance(data.get("intel"), dict) else None
+
     return SamiConfig(
         edr=edr_cfg,
         logging=logging_cfg,
@@ -172,6 +177,7 @@ def _dict_to_config(data: Dict[str, Any]) -> SamiConfig:
         llm=llm_cfg,
         mcp=mcp_cfg,
         general=general_cfg,
+        intel=intel_cfg,
     )
 
 

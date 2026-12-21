@@ -60,10 +60,29 @@ def _intel(intel: Any) -> Any:
     ]
 
 
+def _cti(cti: Any) -> Any:
+    """Only positive Vareon multi-IOC hits so the narrative has threat-actor context without noise."""
+    if not isinstance(cti, dict):
+        return None
+    hits = [
+        {
+            "ioc_type": entry.get("ioc_type"),
+            "value": entry.get("value"),
+            "role": entry.get("role"),
+            "source": entry.get("source") or "Vareon",
+            "status": entry.get("status"),
+            "threat_actors": (entry.get("data") or {}).get("threat_actors") or [],
+        }
+        for entry in cti.get("iocs") or []
+        if isinstance(entry, dict) and entry.get("status") == "found"
+    ]
+    return hits or None
+
+
 def _finding(finding: Optional[Dict[str, Any]]) -> Any:
     if not finding:
         return NOT_ANALYSED
-    return {
+    out = {
         "verdict": finding.get("verdict"),
         "summary": finding.get("summary"),
         "assessment": finding.get("assessment"),
@@ -77,6 +96,10 @@ def _finding(finding: Optional[Dict[str, Any]]) -> Any:
         ],
         "intel": _intel(finding.get("intel")),
     }
+    cti_hits = _cti(finding.get("cti"))
+    if cti_hits:
+        out["cti"] = cti_hits
+    return out
 
 
 def _alert(label: str, item: AlertItem, tz: Optional[tzinfo]) -> Dict[str, Any]:

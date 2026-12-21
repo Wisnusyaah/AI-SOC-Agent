@@ -47,6 +47,10 @@ def test_verdict_calibration_checks_rule_fit_before_using_suspicious():
     assert "Missing change-ticket data" in rules
     assert "A generic unknown is not a reason to choose suspicious" in rules
     assert "Do not infer or copy an analyst's resolution" in rules
+    assert 'When assessment.rule_fit.status is "mismatch" and no other threat is observed, choose false_positive rather than benign.' in rules
+    assert "confirmed EDR sensor-testing or demo triggers" in rules
+    assert "Never recommend excluding, whitelisting, or suppressing built-in EDR sensor-testing or demo patterns" in rules
+    assert "do not use Markdown formatting such as backticks" in rules
 
 
 def test_checks_and_mandatory_flags_are_listed():

@@ -127,6 +127,8 @@ class Finding(Base):
     # What the intel sources said about the file hashes of the alert, as the model was shown it. None means the
     # lookup did not run (no keys, or switched off).
     intel: Mapped[Any] = mapped_column(JSONType, nullable=True)
+    # Multi-IOC and contextual CTI enrichment from Vareon Intelligence (IPs, domains, URLs, MD5, D3FEND).
+    cti: Mapped[Any] = mapped_column(JSONType, nullable=True)
     # Bounded NGSIEM query metadata and events shown to the model. None means it was unavailable.
     ngsiem: Mapped[Any] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
@@ -143,6 +145,20 @@ class IntelLookup(Base):
     __tablename__ = "intel_lookups"
 
     sha256: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(sa.String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(sa.String(16), nullable=False)  # found, clean, not_found
+    summary: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    data: Mapped[Any] = mapped_column(JSONType, nullable=False, default=dict)
+    checked_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+
+
+class CtiLookup(Base):
+    """One cached CTI lookup for any indicator type (ip, domain, url, md5, sha256, technique)."""
+
+    __tablename__ = "cti_lookups"
+
+    ioc_type: Mapped[str] = mapped_column(sa.String(16), primary_key=True)
+    ioc_value: Mapped[str] = mapped_column(sa.String(512), primary_key=True)
     source: Mapped[str] = mapped_column(sa.String(32), primary_key=True)
     status: Mapped[str] = mapped_column(sa.String(16), nullable=False)  # found, clean, not_found
     summary: Mapped[str] = mapped_column(sa.Text, nullable=False)

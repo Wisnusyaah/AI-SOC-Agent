@@ -29,7 +29,10 @@ from .skills import DEFAULT_FILE, Skill, SkillError, agent_dir, load_soul, parse
 STALE_MESSAGE = "File sudah berubah, muat ulang."
 SOUL = "soul"
 DEFAULT = "default"
-MATCH_FIELDS = ("name", "rule_group_name", "rule_instance_name", "tactic", "technique", "filename")
+MATCH_FIELDS = (
+    "name", "display_name", "description", "cmdline",
+    "rule_group_name", "rule_instance_name", "tactic", "technique", "filename",
+)
 
 MAX_SOUL = 8000
 MAX_CONTEXT = 4000

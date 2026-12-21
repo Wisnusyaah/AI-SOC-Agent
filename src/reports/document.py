@@ -232,6 +232,29 @@ def _hashes(members: List[AlertItem]) -> Dict[str, Any]:
     return _table(["File", "SHA-256", "Hasil cek"], rows, ["18%", "47%", "35%"])
 
 
+def _cti_iocs(members: List[AlertItem]) -> Optional[Dict[str, Any]]:
+    """Concise table of confirmed Vareon CTI multi-IOC hits (IP, domain, URL, MD5), when present."""
+    seen: Dict[tuple, List[str]] = {}
+    for item in members:
+        cti = (item.finding or {}).get("cti")
+        if not isinstance(cti, dict):
+            continue
+        for entry in cti.get("iocs") or []:
+            if not isinstance(entry, dict) or entry.get("status") != "found":
+                continue
+            key = (str(entry.get("ioc_type") or ""), str(entry.get("value") or ""))
+            if not key[1] or key in seen:
+                continue
+            seen[key] = [
+                str(entry.get("ioc_type") or "ioc").upper(),
+                str(entry.get("value") or ""),
+                f"TERDETEKSI ({entry.get('source') or 'Vareon'}: {entry.get('summary') or ''})",
+            ]
+    if not seen:
+        return None
+    return _table(["Tipe IOC", "Indikator", "Hasil Vareon CTI"], list(seen.values()), ["14%", "44%", "42%"])
+
+
 def build_document(
     incident: Incident, narrative: Dict[str, Any], *, refreshed: bool, tz: Optional[tzinfo] = None
 ) -> Dict[str, Any]:
@@ -241,6 +264,9 @@ def build_document(
     highest = max(members, key=lambda item: item.record.get("severity_rank") or 0).record.get("severity")
 
     evidence = [_text(narrative.get("pengantar_evidence")), _alerts_table(members, tz), _hashes(members)]
+    cti_table = _cti_iocs(members)
+    if cti_table is not None:
+        evidence.append(cti_table)
 
     notice = None
     if not refreshed:

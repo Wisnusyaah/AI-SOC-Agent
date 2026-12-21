@@ -19,6 +19,7 @@ from .skills import Skill
 MIN_QUOTE_CHARS = 3
 _DOWNGRADE = {"true_positive": "suspicious", "benign": "suspicious", "false_positive": "inconclusive"}
 _SPACE = re.compile(r"\s+")
+_COLON_SPACE = re.compile(r"\s+:(?=\s)")
 
 
 @dataclass
@@ -36,7 +37,7 @@ class Score:
 
 def _normalise(text: str) -> str:
     """Quote marks, case and spacing do not matter; the words and their order do."""
-    return _SPACE.sub(" ", text.replace('"', "")).strip().lower()
+    return _COLON_SPACE.sub(":", _SPACE.sub(" ", text.replace('"', "")).strip().lower())
 
 
 def _leaves(node: Any, key: str = "") -> Iterator[str]:

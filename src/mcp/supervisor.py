@@ -184,6 +184,18 @@ class MCPSupervisor:
             logger.info("Reloaded EDR client; configured=%s", client is not None)
             return {"reloaded": True, "edr": client is not None}
 
+    def reload_cti_client(self) -> Dict[str, Any]:
+        """Rebuild the Vareon CTI client on the running MCP server."""
+        with self._lock:
+            if self._server is None:
+                return {"reloaded": False, "reason": "MCP server is not built yet"}
+            from .factory import load_runtime_config, _init_cti_client
+
+            client = _init_cti_client(load_runtime_config(), logger)
+            self._server.replace_cti_client(client)
+            logger.info("Reloaded CTI client; configured=%s", client is not None)
+            return {"reloaded": True, "cti": client is not None}
+
     def status(self) -> Dict[str, Any]:
         running = self.is_running
         snapshot = self._server.health_snapshot() if self._server else {}

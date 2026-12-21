@@ -273,6 +273,7 @@ class DetectionDetail {
             const iocCount = detExtractAlertIocs(detail).length;
             if (iocCount) return String(iocCount);
             if (finding && Array.isArray(finding.intel) && finding.intel.length) return String(finding.intel.length);
+            if (finding && finding.cti && Array.isArray(finding.cti.iocs) && finding.cti.iocs.length) return String(finding.cti.iocs.length);
             return '';
         }
         if (!finding) return '';
@@ -657,18 +658,79 @@ class DetectionDetail {
 
     intelTab(host, detail) {
         this.renderIocSection(host, detail);
-        const items = (detail.finding || {}).intel;
+        const finding = detail.finding || {};
+        const items = finding.intel;
         const panel = this.node('section', 'det-panel det-checks-panel');
         const head = this.node('div', 'det-panel-head');
         head.append(this.node('h4', null, 'Intel hash'));
         panel.append(head);
         if (!Array.isArray(items) || !items.length) {
             panel.append(this.node('p', 'page-note det-panel-empty', 'No hash lookups are stored for this alert.'));
+        } else {
+            this.renderIntel(panel, finding);
+            panel.append(this.node('p', 'page-note det-panel-foot', '"Not found" or "clean" never counts as proof that a file is allowed.'));
+        }
+        host.append(panel);
+        if (finding.cti) {
+            this.renderVareonCti(host, finding.cti);
+        }
+    }
+
+    /* Multi-IOC and D3FEND enrichment from Vareon Intelligence. Strictly textContent. */
+    renderVareonCti(host, cti) {
+        const panel = this.node('section', 'det-panel det-checks-panel');
+        const head = this.node('div', 'det-panel-head');
+        head.append(this.node('h4', null, 'Vareon CTI (multi-IOC & D3FEND)'));
+        panel.append(head);
+
+        if (cti.error) {
+            panel.append(this.node('p', 'det-text', `Vareon CTI tidak tersedia (${cti.error})`));
             host.append(panel);
             return;
         }
-        this.renderIntel(panel, detail.finding);
-        panel.append(this.node('p', 'page-note det-panel-foot', '"Not found" or "clean" never counts as proof that a file is allowed.'));
+
+        const iocs = Array.isArray(cti.iocs) ? cti.iocs : [];
+        if (iocs.length) {
+            const list = this.node('ul', 'det-intel-list');
+            iocs.forEach((item) => {
+                const row = this.node('li', 'det-intel-item');
+                const rowHead = this.node('div', 'det-intel-head');
+                const kind = String(item.ioc_type || 'ioc').toUpperCase();
+                const val = String(item.value || '');
+                rowHead.append(
+                    this.node('strong', 'det-intel-role', `${kind} · ${item.role || 'context'}`),
+                    this.node('code', 'det-quote det-intel-hash', val || '—'),
+                );
+                if (val) rowHead.append(this.copyButton(val, kind, 'Copy'));
+                row.append(rowHead);
+                row.append(this.node('p', 'det-text det-intel-res', `${item.source || 'Vareon'}: ${item.status || 'unknown'}, ${item.summary || ''}`));
+                const data = item.data || {};
+                if (Array.isArray(data.sources) && data.sources.length) {
+                    const articleText = data.sources
+                        .map((s) => [s.source_name, s.context].filter(Boolean).join(' — '))
+                        .filter(Boolean)
+                        .join(' | ');
+                    if (articleText) {
+                        row.append(this.node('p', 'page-note', `CTI articles: ${articleText}`));
+                    }
+                }
+                list.append(row);
+            });
+            panel.append(list);
+        } else {
+            panel.append(this.node('p', 'page-note det-panel-empty', 'No additional external IOCs were checked in Vareon.'));
+        }
+
+        const tech = cti.technique;
+        if (tech && Array.isArray(tech.countermeasures) && tech.countermeasures.length) {
+            const names = tech.countermeasures
+                .map((c) => [c.id, c.name].filter(Boolean).join(' '))
+                .filter(Boolean)
+                .join(', ');
+            if (names) {
+                panel.append(this.node('p', 'page-note det-panel-foot', `D3FEND (${tech.technique_id || ''}): ${names}`));
+            }
+        }
         host.append(panel);
     }
 

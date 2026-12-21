@@ -11,12 +11,17 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .settings-body {
     flex: 1;
     min-height: 0;
+    min-width: 0;
+    max-width: 100%;
     padding: 16px 24px 28px;
+    overflow-x: hidden;
     overflow-y: auto;
 }
 
@@ -184,7 +189,8 @@
     margin: 0;
 }
 
-.settings-toggle {
+.settings-toggle,
+.settings-check {
     display: flex;
     align-items: center;
     gap: 9px;
@@ -192,7 +198,8 @@
     cursor: pointer;
 }
 
-.settings-toggle input[type="checkbox"] {
+.settings-toggle input[type="checkbox"],
+.settings-check input[type="checkbox"] {
     width: auto;
     margin: 0;
     accent-color: var(--color-accent);

@@ -2,95 +2,282 @@
                         <div class="session-header">
                             <div>
                                 <h2>Integrations</h2>
-                                <p class="settings-header-copy">Check configuration and connectivity across the services SamiGPT depends on.</p>
+                                <p class="settings-header-copy">Check configuration, service health, and connectivity across everything SamiGPT depends on.</p>
                             </div>
                             <div class="session-actions">
                                 <span id="integrations-summary-value" class="integration-summary">— configured</span>
+                                <button type="button" id="integrations-test-all-btn" class="btn btn-secondary btn-sm">Test all</button>
                                 <button type="button" id="integrations-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
                             </div>
                         </div>
                         <div class="settings-body">
-                            <section class="integration-overview" aria-labelledby="integrations-overview-title">
-                                <div>
-                                    <h3 id="integrations-overview-title">Connection center</h3>
-                                    <p>Check configuration and run a connection test. Credentials stay on the server.</p>
-                                </div>
-                                <div class="integration-legend" aria-label="Status legend">
-                                    <span><i class="legend-dot is-configured"></i>Configured</span>
-                                    <span><i class="legend-dot is-unconfigured"></i>Needs setup</span>
-                                </div>
-                            </section>
-                            <p id="integrations-page-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                            <div id="integrations-grid" class="integrations-grid" aria-live="polite"></div>
-                            <section id="integration-configure" class="integration-configure" hidden>
-                                <div class="integration-configure-bar">
-                                    <h3 id="integration-configure-title">Configure</h3>
-                                    <button type="button" id="integration-configure-back" class="btn btn-secondary btn-sm">Back</button>
-                                </div>
-                                <div id="integration-configure-host">
-                                    <div id="integration-configure-edr" hidden>
-                                        <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with <strong>Alerts: Read</strong>, <strong>Hosts: Read</strong>, and <strong>NGSIEM: Read</strong> + <strong>NGSIEM: Write</strong> for bounded telemetry searches. NGSIEM Write only starts or stops a query job; it does not change endpoints, alerts, or telemetry. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
-                                        <form id="edr-form" autocomplete="off" novalidate>
-                                            <div class="settings-field">
-                                                <label for="edr-cloud">Falcon cloud</label>
-                                                <select id="edr-cloud">
-                                                    <option value="us-1">US-1 (api.crowdstrike.com)</option>
-                                                    <option value="us-2">US-2 (api.us-2.crowdstrike.com)</option>
-                                                    <option value="eu-1">EU-1 (api.eu-1.crowdstrike.com)</option>
-                                                    <option value="gov-1">US-GOV-1</option>
-                                                    <option value="custom">Custom URL</option>
-                                                </select>
-                                            </div>
-                                            <div class="settings-field" id="edr-url-field" hidden>
-                                                <label for="edr-base-url">API URL</label>
-                                                <input id="edr-base-url" type="text" placeholder="https://api.example.crowdstrike.com" autocomplete="off">
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="edr-client-id">Client ID</label>
-                                                <input id="edr-client-id" type="text" autocomplete="off" spellcheck="false">
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="edr-client-secret">Client secret</label>
-                                                <input id="edr-client-secret" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">Leave the masked value as it is to keep the saved one.</p>
-                                            </div>
-                                            <label class="settings-check"><input id="edr-verify-ssl" type="checkbox" checked> Verify the TLS certificate</label>
-                                            <p id="edr-storage" class="settings-help"></p>
-                                            <p id="edr-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                                            <div class="settings-actions">
-                                                <button type="submit" id="edr-save" class="btn btn-primary btn-sm">Save and test</button>
-                                            </div>
-                                        </form>
+                            <div class="integrations-workspace">
+                                <section class="integration-overview" aria-labelledby="integrations-overview-title">
+                                    <div class="integration-overview-copy">
+                                        <h3 id="integrations-overview-title">Connection center</h3>
+                                        <p>Credentials stay encrypted locally on this server. Public intel sources only ever receive file SHA-256 hashes.</p>
                                     </div>
-                                    <div id="integration-configure-intel" hidden>
-                                        <p class="settings-help">Before the agent judges an alert, it looks up the SHA256 of the process, its parent and its grandparent here. <strong>Only the hash is sent</strong>: no host name, path, user or file. Keys are saved in <code>config.json</code> on this machine and only shown masked afterwards. "Not found" or "clean" never counts as proof that a file is allowed.</p>
-                                        <form id="intel-form" autocomplete="off" novalidate>
-                                            <label class="settings-check"><input id="intel-enabled" type="checkbox" checked> Look up file hashes during triage</label>
-                                            <div class="settings-field">
-                                                <label for="intel-abusech-key">abuse.ch key (MalwareBazaar and ThreatFox)</label>
-                                                <input id="intel-abusech-key" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">One free key from <code>auth.abuse.ch</code> covers both. Leave the masked value as it is to keep the saved one.</p>
-                                                <label class="settings-check"><input id="intel-clear-abusech" type="checkbox"> Remove the saved abuse.ch key</label>
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="intel-vt-key">VirusTotal key</label>
-                                                <input id="intel-vt-key" type="password" autocomplete="new-password" spellcheck="false">
-                                                <p class="settings-help">The free key allows 4 requests a minute and its terms exclude commercial use and business workflows. A company SOC needs a licensed key.</p>
-                                                <label class="settings-check"><input id="intel-clear-vt" type="checkbox"> Remove the saved VirusTotal key</label>
-                                            </div>
-                                            <div class="settings-field">
-                                                <label for="intel-vt-rpm">VirusTotal requests per minute</label>
-                                                <input id="intel-vt-rpm" type="number" min="0" max="1000" step="1" value="4">
-                                                <p class="settings-help">0 means no limit (licensed key). New values apply to the next alert; no restart needed.</p>
-                                            </div>
-                                            <p id="intel-storage" class="settings-help"></p>
-                                            <p id="intel-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
-                                            <div class="settings-actions">
-                                                <button type="submit" id="intel-save" class="btn btn-primary btn-sm">Save</button>
-                                            </div>
-                                        </form>
+                                    <div class="integration-legend" aria-label="Status legend">
+                                        <span><i class="legend-dot is-configured"></i>Configured</span>
+                                        <span><i class="legend-dot is-unconfigured"></i>Needs setup</span>
                                     </div>
-                                </div>
-                            </section>
+                                </section>
+                                <p id="integrations-page-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                                <div id="integrations-grid" class="integrations-grid" aria-live="polite"></div>
+
+                                <section id="integration-configure" class="integration-configure" hidden>
+                                    <div class="integration-configure-bar">
+                                        <div class="integration-configure-heading">
+                                            <h3 id="integration-configure-title">Configure</h3>
+                                            <p id="integration-configure-subtitle" class="settings-header-copy"></p>
+                                        </div>
+                                        <button type="button" id="integration-configure-back" class="btn btn-secondary btn-sm">← Back to Integrations</button>
+                                    </div>
+                                    <div id="integration-configure-host">
+                                        <!-- CrowdStrike Falcon EDR Configuration -->
+                                        <div id="integration-configure-edr" hidden>
+                                            <section class="settings-card intel-edr-card">
+                                                <p class="settings-help">In the Falcon console, create an API client (Support and resources, API clients and keys) with <strong>Alerts: Read</strong>, <strong>Hosts: Read</strong>, and <strong>NGSIEM: Read</strong> + <strong>NGSIEM: Write</strong> for bounded telemetry searches. NGSIEM Write only starts or stops a query job; it does not change endpoints, alerts, or telemetry. Paste its Client ID and secret here. They are saved in <code>config.json</code> on this machine and only shown masked afterwards.</p>
+                                                <form id="edr-form" autocomplete="off" novalidate>
+                                                    <div class="settings-fields-grid">
+                                                        <div class="settings-field">
+                                                            <label for="edr-cloud">Falcon cloud</label>
+                                                            <select id="edr-cloud">
+                                                                <option value="us-1">US-1 (api.crowdstrike.com)</option>
+                                                                <option value="us-2">US-2 (api.us-2.crowdstrike.com)</option>
+                                                                <option value="eu-1">EU-1 (api.eu-1.crowdstrike.com)</option>
+                                                                <option value="gov-1">US-GOV-1</option>
+                                                                <option value="custom">Custom URL</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="settings-field" id="edr-url-field" hidden>
+                                                            <label for="edr-base-url">API URL</label>
+                                                            <input id="edr-base-url" type="text" placeholder="https://api.example.crowdstrike.com" autocomplete="off">
+                                                        </div>
+                                                        <div class="settings-field">
+                                                            <label for="edr-client-id">Client ID</label>
+                                                            <input id="edr-client-id" type="text" autocomplete="off" spellcheck="false">
+                                                        </div>
+                                                        <div class="settings-field">
+                                                            <label for="edr-client-secret">Client secret</label>
+                                                            <input id="edr-client-secret" type="password" autocomplete="new-password" spellcheck="false">
+                                                            <p class="settings-help">Leave the masked value as it is to keep the saved one.</p>
+                                                        </div>
+                                                    </div>
+                                                    <label class="settings-check"><input id="edr-verify-ssl" type="checkbox" checked> Verify the TLS certificate</label>
+                                                    <p id="edr-storage" class="settings-help"></p>
+                                                    <p id="edr-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+                                                    <div class="settings-actions">
+                                                        <button type="submit" id="edr-save" class="btn btn-primary btn-sm">Save and test</button>
+                                                    </div>
+                                                </form>
+                                            </section>
+                                        </div>
+
+                                        <!-- Threat Intel & Vareon Intelligence Workspace -->
+                                        <div id="integration-configure-intel" class="intel-workspace" hidden>
+                                            <div class="intel-topbar">
+                                                <div class="intel-topbar-left">
+                                                    <div class="intel-topbar-title">
+                                                        <h4>Enrichment pipeline</h4>
+                                                        <label class="intel-switch-wrap" for="intel-enabled">
+                                                            <span class="intel-switch">
+                                                                <input id="intel-enabled" type="checkbox" checked>
+                                                                <span class="intel-switch-track"></span>
+                                                            </span>
+                                                            <span id="intel-enabled-label">Active during triage</span>
+                                                        </label>
+                                                    </div>
+                                                    <div class="intel-sources-strip" aria-label="Configured sources">
+                                                        <span id="intel-pill-vareon" class="intel-pill"><i class="intel-pill-dot"></i>Vareon · Tier 1</span>
+                                                        <span id="intel-pill-mb" class="intel-pill"><i class="intel-pill-dot"></i>MalwareBazaar · Tier 1</span>
+                                                        <span id="intel-pill-tf" class="intel-pill"><i class="intel-pill-dot"></i>ThreatFox · Tier 1</span>
+                                                        <span id="intel-pill-vt" class="intel-pill"><i class="intel-pill-dot"></i>VirusTotal · Tier 2</span>
+                                                    </div>
+                                                </div>
+                                                <div class="intel-topbar-right">
+                                                    <a id="intel-open-vareon" class="btn btn-secondary btn-sm" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Vareon ↗</a>
+                                                    <button type="button" id="vareon-check-top-btn" class="btn btn-secondary btn-sm">Run Vareon check</button>
+                                                    <button type="submit" form="intel-form" class="btn btn-primary btn-sm">Save settings</button>
+                                                </div>
+                                            </div>
+
+                                            <div class="intel-grid">
+                                                <!-- Left column: Configuration form -->
+                                                <form id="intel-form" class="intel-col" autocomplete="off" novalidate>
+                                                    <!-- Card 1: Vareon Intelligence -->
+                                                    <section class="intel-card">
+                                                        <div class="intel-card-head">
+                                                            <div>
+                                                                <h4>Vareon Intelligence <span class="intel-tier-tag">On-Prem CTI · Tier 1</span></h4>
+                                                                <p>Checked first for hashes, NGSIEM IPs/domains/URLs, MITRE D3FEND, and Sessions CTI tools.</p>
+                                                            </div>
+                                                            <span id="vareon-config-badge" class="intel-pill"><i class="intel-pill-dot"></i>Not set</span>
+                                                        </div>
+
+                                                        <div class="intel-fields-stack">
+                                                            <div class="intel-fields-2col">
+                                                                <div class="settings-field">
+                                                                    <label for="intel-vareon-url">Vareon Intelligence URL (on-prem CTI)</label>
+                                                                    <input id="intel-vareon-url" type="text" class="intel-mono" placeholder="https://10.x.x.x" autocomplete="off" spellcheck="false">
+                                                                </div>
+                                                                <div class="settings-field">
+                                                                    <label for="intel-vareon-client-id">Client ID (<code>X-Client-ID</code>)</label>
+                                                                    <input id="intel-vareon-client-id" type="text" class="intel-mono" value="default" autocomplete="off" spellcheck="false">
+                                                                </div>
+                                                            </div>
+
+                                                            <div class="settings-field">
+                                                                <div class="intel-label-row">
+                                                                    <label for="intel-vareon-key">Personal Access Token (<code>vrp_...</code>, read-only)</label>
+                                                                    <label class="intel-remove-check"><input id="intel-clear-vareon" type="checkbox"> Remove token</label>
+                                                                </div>
+                                                                <input id="intel-vareon-key" type="password" class="intel-mono" autocomplete="new-password" spellcheck="false" placeholder="vrp_...">
+                                                                <p class="settings-help">Create a <strong>read-only</strong> PAT in Vareon under Avatar → Personal access tokens. Leave masked to keep the saved one.</p>
+                                                            </div>
+
+                                                            <label class="intel-switch-wrap intel-tls-row" for="intel-vareon-verify-ssl">
+                                                                <span class="intel-switch">
+                                                                    <input id="intel-vareon-verify-ssl" type="checkbox">
+                                                                    <span class="intel-switch-track"></span>
+                                                                </span>
+                                                                <span>Verify Vareon TLS certificate <span class="intel-muted-inline">(off for self-signed on-prem cert)</span></span>
+                                                            </label>
+                                                        </div>
+                                                    </section>
+
+                                                    <!-- Card 2: Public Hash Sources -->
+                                                    <section class="intel-card">
+                                                        <div class="intel-card-head">
+                                                            <div>
+                                                                <h4>Public Hash Sources <span class="intel-tier-tag is-muted">Fallback · SHA-256 only</span></h4>
+                                                                <p>Queried alongside Vareon for file hashes. VirusTotal runs only if Tier 1 finds no match.</p>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="intel-privacy-note">
+                                                            <strong>Privacy boundary:</strong> Public sources only receive file SHA-256 hashes; private IPs, local domains, and hostnames are filtered before any lookup. "Not found" or "clean" never counts as proof a file is allowed.
+                                                        </div>
+
+                                                        <div class="intel-fields-stack">
+                                                            <div class="settings-field">
+                                                                <div class="intel-label-row">
+                                                                    <label for="intel-abusech-key">abuse.ch key <span class="intel-muted-inline">(MalwareBazaar + ThreatFox · Tier 1)</span></label>
+                                                                    <label class="intel-remove-check"><input id="intel-clear-abusech" type="checkbox"> Remove key</label>
+                                                                </div>
+                                                                <input id="intel-abusech-key" type="password" class="intel-mono" autocomplete="new-password" spellcheck="false">
+                                                                <p class="settings-help">One free key from <code>auth.abuse.ch</code> covers both. Leave masked to keep the saved one.</p>
+                                                            </div>
+
+                                                            <div class="intel-fields-2col">
+                                                                <div class="settings-field">
+                                                                    <div class="intel-label-row">
+                                                                        <label for="intel-vt-key">VirusTotal key <span class="intel-muted-inline">(Tier 2)</span></label>
+                                                                        <label class="intel-remove-check"><input id="intel-clear-vt" type="checkbox"> Remove</label>
+                                                                    </div>
+                                                                    <input id="intel-vt-key" type="password" class="intel-mono" autocomplete="new-password" spellcheck="false">
+                                                                </div>
+                                                                <div class="settings-field">
+                                                                    <label for="intel-vt-rpm">VT req / min</label>
+                                                                    <input id="intel-vt-rpm" type="number" class="intel-mono" min="0" max="1000" step="1" value="4">
+                                                                </div>
+                                                            </div>
+                                                            <p class="settings-help">Free VT key allows 4 req/min (non-commercial). Set <code>0</code> for an unlimited licensed key. New values apply on the next alert.</p>
+                                                        </div>
+
+                                                        <p id="intel-form-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+
+                                                        <div class="intel-card-foot">
+                                                            <p id="intel-storage" class="settings-help"></p>
+                                                            <button type="submit" id="intel-save" class="btn btn-primary btn-sm">Save</button>
+                                                        </div>
+                                                    </section>
+                                                </form>
+
+                                                <!-- Right column: Vareon Health Check & Quick Lookup Sandbox -->
+                                                <div class="intel-col">
+                                                    <!-- Card 3: Vareon Health & Endpoint Verification -->
+                                                    <section class="intel-card" aria-labelledby="vareon-health-title">
+                                                        <div class="intel-card-head">
+                                                            <div>
+                                                                <h4 id="vareon-health-title">Vareon Health &amp; Diagnostics</h4>
+                                                                <p>Live check of read-only PAT authentication, Vareon endpoints, and local CTI cache.</p>
+                                                            </div>
+                                                            <button type="button" id="vareon-check-btn" class="btn btn-secondary btn-sm">Check now</button>
+                                                        </div>
+
+                                                        <div id="vareon-health-banner" class="vareon-banner" role="status" aria-live="polite">
+                                                            <span id="vareon-health-msg">Click "Check now" to verify connectivity to Vareon Intelligence.</span>
+                                                            <span id="vareon-health-ms" class="vareon-banner-ms">—</span>
+                                                        </div>
+
+                                                        <div class="vareon-kpi-row">
+                                                            <div class="vareon-kpi-box">
+                                                                <span class="vareon-kpi-label">Vareon IOCs</span>
+                                                                <strong id="vareon-kpi-iocs" class="vareon-kpi-val">—</strong>
+                                                                <span class="vareon-kpi-sub">Indexed indicators</span>
+                                                            </div>
+                                                            <div class="vareon-kpi-box">
+                                                                <span class="vareon-kpi-label">Articles</span>
+                                                                <strong id="vareon-kpi-articles" class="vareon-kpi-val">—</strong>
+                                                                <span class="vareon-kpi-sub">Curated newsroom</span>
+                                                            </div>
+                                                            <div class="vareon-kpi-box">
+                                                                <span class="vareon-kpi-label">Latency</span>
+                                                                <strong id="vareon-kpi-latency" class="vareon-kpi-val">—</strong>
+                                                                <span id="vareon-kpi-host" class="vareon-kpi-sub">On-prem server</span>
+                                                            </div>
+                                                            <div class="vareon-kpi-box">
+                                                                <span class="vareon-kpi-label">Local Cache</span>
+                                                                <strong id="vareon-kpi-cache" class="vareon-kpi-val">—</strong>
+                                                                <span id="vareon-kpi-cache-sub" class="vareon-kpi-sub">cti_lookups</span>
+                                                            </div>
+                                                        </div>
+
+                                                        <ul id="vareon-probe-list" class="vareon-probe-list" aria-label="Vareon endpoint checks"></ul>
+                                                    </section>
+
+                                                    <!-- Card 4: Quick Vareon Lookup Sandbox -->
+                                                    <section class="intel-card" aria-labelledby="vareon-lookup-title">
+                                                        <div class="intel-card-head">
+                                                            <div>
+                                                                <h4 id="vareon-lookup-title">Quick Vareon Lookup</h4>
+                                                                <p>Test any IOC, CVE, or ATT&amp;CK technique live to see the exact context SamiGPT receives.</p>
+                                                            </div>
+                                                        </div>
+
+                                                        <form id="vareon-lookup-form" class="vareon-lookup-bar" autocomplete="off" novalidate>
+                                                            <select id="vareon-lookup-type" aria-label="Indicator type">
+                                                                <option value="auto">Auto-detect</option>
+                                                                <option value="sha256">SHA-256</option>
+                                                                <option value="md5">MD5</option>
+                                                                <option value="ip">IP address</option>
+                                                                <option value="domain">Domain</option>
+                                                                <option value="url">URL</option>
+                                                                <option value="cve">CVE ID</option>
+                                                                <option value="technique">ATT&amp;CK ID</option>
+                                                            </select>
+                                                            <input id="vareon-lookup-value" type="text" class="intel-mono" placeholder="Paste SHA-256, IP, domain, URL, CVE, or T1059.001…" spellcheck="false">
+                                                            <button type="submit" id="vareon-lookup-btn" class="btn btn-primary btn-sm">Check</button>
+                                                        </form>
+
+                                                        <div class="vareon-preset-row">
+                                                            <span class="vareon-preset-label">Quick test:</span>
+                                                            <button type="button" class="vareon-preset-btn" data-vareon-preset="sample">Sample live IOC</button>
+                                                            <button type="button" class="vareon-preset-btn" data-vareon-preset="eicar">EICAR SHA-256</button>
+                                                            <button type="button" class="vareon-preset-btn" data-vareon-preset="d3fend">T1059.001 D3FEND</button>
+                                                            <button type="button" class="vareon-preset-btn" data-vareon-preset="cve">CVE-2024-3400</button>
+                                                        </div>
+
+                                                        <div id="vareon-lookup-result" class="vareon-lookup-result" role="status" aria-live="polite">
+                                                            <p class="settings-help">Run a lookup above or click a quick test preset to inspect a live Vareon response.</p>
+                                                        </div>
+                                                    </section>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
                         </div>
                     </div>

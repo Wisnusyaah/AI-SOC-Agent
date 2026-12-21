@@ -21,7 +21,8 @@ warnings.filterwarnings("ignore", category=UserWarning, module="urllib3")
 
 from ..api.edr import EDRClient
 from ..core.logging import configure_logging, get_logger
-from ..orchestrator import tools_edr
+from ..integrations.intel.vareon import VareonClient
+from ..orchestrator import tools_cti, tools_edr
 
 logger = get_logger(__name__)
 
@@ -95,6 +96,106 @@ _TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
 }
 
 
+_CTI_TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
+    "vareon_lookup_ioc": {
+        "description": (
+            "Look up an indicator of compromise (sha256, sha1, md5, ip, domain, or url) in Vareon Intelligence. "
+            "Returns confidence score, actionability, tags, linked threat actors, Vareon's cached VirusTotal/AbuseIPDB/OTX "
+            "verdicts, and source CTI articles."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ioc_type": {
+                    "type": "string",
+                    "enum": ["sha256", "sha1", "md5", "ip", "domain", "url"],
+                    "description": "Indicator type",
+                },
+                "value": {"type": "string", "description": "Indicator value (hash, IP, domain, or URL)"},
+            },
+            "required": ["ioc_type", "value"],
+        },
+    },
+    "vareon_search_entities": {
+        "description": (
+            "Search Vareon Intelligence entities such as threat actors (intrusion-set), malware, tools, "
+            "MITRE ATT&CK techniques (attack-pattern), campaigns, or CVEs (vulnerability)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query (name, alias, technique ID, or CVE ID)"},
+                "entity_type": {
+                    "type": "string",
+                    "description": "Optional comma-separated entity type filter (e.g. intrusion-set, malware, tool, attack-pattern, vulnerability)",
+                },
+                "limit": {"type": "integer", "description": "Max results (default 10, max 50)"},
+            },
+            "required": ["query"],
+        },
+    },
+    "vareon_get_entity_profile": {
+        "description": (
+            "Retrieve a Vareon entity's full profile, associated MITRE ATT&CK techniques, and linked indicators "
+            "using its numeric entity_id (from vareon_search_entities)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entity_id": {"type": "integer", "description": "Numeric Vareon entity ID"},
+            },
+            "required": ["entity_id"],
+        },
+    },
+    "vareon_get_hunt_pack": {
+        "description": (
+            "Fetch a Vareon hunting pack (ATT&CK techniques, SigmaHQ rules, Splunk SPL templates, and active IOCs) "
+            "for an entity or story ID so you can help analysts hunt or craft Falcon NGSIEM queries."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "anchor_type": {"type": "string", "enum": ["entity", "story"], "description": "Anchor type"},
+                "anchor_id": {"type": "integer", "description": "Numeric entity or story ID"},
+                "days": {"type": "integer", "description": "Lookback days for active IOCs (default 90, max 365)"},
+            },
+            "required": ["anchor_type", "anchor_id"],
+        },
+    },
+    "vareon_lookup_cve": {
+        "description": "Look up CVE details, CVSS score, affected products, and solutions in Vareon Intelligence.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cve_id": {"type": "string", "description": "CVE identifier (e.g. CVE-2025-12345)"},
+            },
+            "required": ["cve_id"],
+        },
+    },
+    "vareon_get_d3fend": {
+        "description": "Get MITRE D3FEND defensive countermeasures for a MITRE ATT&CK technique ID (e.g. T1059.001).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "technique_id": {"type": "string", "description": "ATT&CK technique ID (e.g. T1059.001)"},
+            },
+            "required": ["technique_id"],
+        },
+    },
+    "vareon_search_articles": {
+        "description": "Search curated threat intelligence articles in Vareon by keyword, actor, malware, or CVE.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search text"},
+                "limit": {"type": "integer", "description": "Max articles to return (default 5, max 20)"},
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+
 def configure_mcp_logging(log_dir: str = "logs") -> None:
     """Write MCP activity to ``<log_dir>/mcp/``: everything in ``mcp_all.log``, errors also in ``mcp_errors.log``."""
     mcp_logger = logging.getLogger("sami.mcp")
@@ -124,8 +225,13 @@ class SamiGPTMCPServer:
     SERVER_NAME = "sami-gpt"
     SERVER_VERSION = "1.0.0"
 
-    def __init__(self, edr_client: Optional[EDRClient] = None):
+    def __init__(
+        self,
+        edr_client: Optional[EDRClient] = None,
+        cti_client: Optional[VareonClient] = None,
+    ):
         self.edr_client = edr_client
+        self.cti_client = cti_client
         self._initialized = False
         self._mcp_logger = logging.getLogger("sami.mcp")
         self.tools: Dict[str, Dict[str, Any]] = {}
@@ -134,6 +240,11 @@ class SamiGPTMCPServer:
     def replace_edr_client(self, edr_client: Optional[EDRClient]) -> None:
         """Hot-swap the Falcon client after its settings change."""
         self.edr_client = edr_client
+        self._register_tools()
+
+    def replace_cti_client(self, cti_client: Optional[VareonClient]) -> None:
+        """Hot-swap the Vareon CTI client after its settings change."""
+        self.cti_client = cti_client
         self._register_tools()
 
     def health_snapshot(self) -> Dict[str, Any]:
@@ -146,19 +257,30 @@ class SamiGPTMCPServer:
             "initialized": self._initialized,
             "tools_count": len(self.tools),
             "tools": sorted(self.tools.keys()),
-            "integrations": {"edr": self.edr_client is not None},
+            "integrations": {
+                "edr": self.edr_client is not None,
+                "cti": self.cti_client is not None,
+            },
         }
 
     def _register_tools(self) -> None:
         self.tools = {}
-        if not self.edr_client:
-            self._mcp_logger.warning("No tools registered: Falcon is not configured (edr block in config.json).")
-            return
-        for name, schema in _TOOL_SCHEMAS.items():
-            if name == "search_ngsiem" and not callable(getattr(self.edr_client, name, None)):
-                continue
-            self.tools[name] = {"name": name, **schema}
-        self._mcp_logger.info("Registered %s Falcon tools", len(self.tools))
+        edr_count = 0
+        cti_count = 0
+        if self.edr_client:
+            for name, schema in _TOOL_SCHEMAS.items():
+                if name == "search_ngsiem" and not callable(getattr(self.edr_client, name, None)):
+                    continue
+                self.tools[name] = {"name": name, **schema}
+                edr_count += 1
+        if self.cti_client:
+            for name, schema in _CTI_TOOL_SCHEMAS.items():
+                self.tools[name] = {"name": name, **schema}
+                cti_count += 1
+        if not self.tools:
+            self._mcp_logger.warning("No tools registered: neither Falcon EDR nor Vareon CTI is configured.")
+        else:
+            self._mcp_logger.info("Registered %s Falcon tool(s) and %s Vareon CTI tool(s)", edr_count, cti_count)
 
     # -- JSON-RPC plumbing -----------------------------------------------------
     def _create_response(
@@ -247,27 +369,67 @@ class SamiGPTMCPServer:
         return self._create_response(request_id, result={"content": [{"type": "text", "text": result_text}]})
 
     def _execute_tool_sync(self, tool_name: str, args: Dict[str, Any]) -> Any:
+        handlers: Dict[str, Callable[[], Any]] = {}
         client = self.edr_client
-        handlers: Dict[str, Callable[[], Any]] = {
-            "list_detections": lambda: tools_edr.list_detections(
-                endpoint_id=args.get("endpoint_id"),
-                limit=int(args.get("limit") or 50),
-                client=client,
-                only_open=bool(args.get("only_open")),
-            ),
-            "list_endpoints": lambda: tools_edr.list_endpoints(limit=int(args.get("limit") or 50), client=client),
-            "get_endpoint_summary": lambda: tools_edr.get_endpoint_summary(endpoint_id=args["endpoint_id"], client=client),
-            "get_detection_details": lambda: tools_edr.get_detection_details(detection_id=args["detection_id"], client=client),
-        }
-        search_ngsiem = getattr(client, "search_ngsiem", None)
-        if callable(search_ngsiem):
-            handlers["search_ngsiem"] = lambda: search_ngsiem(
-                query_string=args.get("query_string"),
-                start=args.get("start"),
-                end=args.get("end"),
-            )
+        if client is not None:
+            handlers.update({
+                "list_detections": lambda: tools_edr.list_detections(
+                    endpoint_id=args.get("endpoint_id"),
+                    limit=int(args.get("limit") or 50),
+                    client=client,
+                    only_open=bool(args.get("only_open")),
+                ),
+                "list_endpoints": lambda: tools_edr.list_endpoints(limit=int(args.get("limit") or 50), client=client),
+                "get_endpoint_summary": lambda: tools_edr.get_endpoint_summary(endpoint_id=args["endpoint_id"], client=client),
+                "get_detection_details": lambda: tools_edr.get_detection_details(detection_id=args["detection_id"], client=client),
+            })
+            search_ngsiem = getattr(client, "search_ngsiem", None)
+            if callable(search_ngsiem):
+                handlers["search_ngsiem"] = lambda: search_ngsiem(
+                    query_string=args.get("query_string"),
+                    start=args.get("start"),
+                    end=args.get("end"),
+                )
+        cti = self.cti_client
+        if cti is not None:
+            handlers.update({
+                "vareon_lookup_ioc": lambda: tools_cti.vareon_lookup_ioc(
+                    ioc_type=args["ioc_type"],
+                    value=args["value"],
+                    client=cti,
+                ),
+                "vareon_search_entities": lambda: tools_cti.vareon_search_entities(
+                    query=args["query"],
+                    entity_type=args.get("entity_type"),
+                    limit=int(args.get("limit") or 10),
+                    client=cti,
+                ),
+                "vareon_get_entity_profile": lambda: tools_cti.vareon_get_entity_profile(
+                    entity_id=int(args["entity_id"]),
+                    client=cti,
+                ),
+                "vareon_get_hunt_pack": lambda: tools_cti.vareon_get_hunt_pack(
+                    anchor_type=args["anchor_type"],
+                    anchor_id=int(args["anchor_id"]),
+                    days=int(args.get("days") or 90),
+                    client=cti,
+                ),
+                "vareon_lookup_cve": lambda: tools_cti.vareon_lookup_cve(
+                    cve_id=args["cve_id"],
+                    client=cti,
+                ),
+                "vareon_get_d3fend": lambda: tools_cti.vareon_get_d3fend(
+                    technique_id=args["technique_id"],
+                    client=cti,
+                ),
+                "vareon_search_articles": lambda: tools_cti.vareon_search_articles(
+                    query=args["query"],
+                    limit=int(args.get("limit") or 5),
+                    client=cti,
+                ),
+            })
         handler = handlers.get(tool_name)
-        if handler is None or client is None:
+        if handler is None:
             raise ValueError(f"Tool not available: {tool_name}")
         return handler()
 

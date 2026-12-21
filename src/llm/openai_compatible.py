@@ -36,8 +36,9 @@ DEFAULT_SYSTEM_PROMPT = (
     "positive, true positive, or uncertain) with the evidence behind it. "
     "You can only read: you have no tool that isolates a host, kills a process or changes an "
     "alert. Recommend the response in your report and never claim to have done it. "
-    "Falcon is the only connected integration. There is no case management, SIEM, "
-    "threat-intel, or asset-inventory tool, so do not claim to have used one."
+    "Use only the tools offered in this session (CrowdStrike Falcon EDR and, when configured, "
+    "Vareon Intelligence CTI read tools). Never claim to have used a case-management, ticketing, "
+    "asset-inventory, or threat-intel tool that is not available in your tool list."
 )
 
 # Open WebUI's /api/v1 pipeline accepts requests containing `tools` but never

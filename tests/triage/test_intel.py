@@ -73,9 +73,9 @@ def test_the_block_lists_every_source_per_hash():
     block = render_block([intel(), intel(H[1], "parent zsh")])
     assert block.startswith("<intel_data>") and block.rstrip().endswith("</intel_data>")
     assert f"sha256 {H[0]}  (process bundle.exe)" in block and f"sha256 {H[1]}  (parent zsh)" in block
-    assert "VirusTotal" in block and "3 malicious, 0 suspicious of 70 engines" in block
-    assert "MalwareBazaar" in block and "not found" in block
-    assert "not checked (API key not set)" in block
+    assert "  VirusTotal: 3 malicious, 0 suspicious of 70 engines" in block
+    assert "  MalwareBazaar: not found" in block
+    assert "  ThreatFox: not checked (API key not set)" in block
 
 
 def test_a_hostile_role_or_summary_cannot_close_the_block():
@@ -166,5 +166,19 @@ async def test_hit_source_quotes_matches_source_prefixed_summary_for_hits_only()
     mixed = await enrich(FakeService([intel()]), ALERT)
     quotes = hit_source_quotes(mixed.seen)
     assert quote_found("VirusTotal: 3 malicious, 0 suspicious of 70 engines", quotes)
+    assert quote_found("VirusTotal : 3 malicious, 0 suspicious of 70 engines", quotes)
     assert not quote_found("MalwareBazaar: not found", quotes)
     assert hit_source_quotes("") == []
+
+
+@pytest.mark.asyncio
+async def test_render_block_source_line_matches_hit_source_quotes_verbatim():
+    sample = HashIntel(H[0], "process miner.exe", [
+        SourceResult("MalwareBazaar", "found", "malware sample: CoinMiner (exe)"),
+        SourceResult("ThreatFox", "found", "IOC match: CoinMiner"),
+    ])
+    enriched = await enrich(FakeService([sample]), ALERT)
+    quotes = hit_source_quotes(enriched.seen)
+    for line in enriched.block.splitlines():
+        if line.startswith("  "):
+            assert quote_found(line.strip(), quotes)

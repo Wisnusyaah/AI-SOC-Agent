@@ -139,8 +139,6 @@ class MCPRuntimeConfig:
 class SamiConfig:
     """
     Top-level configuration for SamiGPT.
-
-    The only security integration is the EDR (CrowdStrike Falcon).
     """
 
     edr: Optional[EDRConfig] = None
@@ -150,6 +148,7 @@ class SamiConfig:
     llm: Optional[LLMConfig] = None
     mcp: Optional[MCPRuntimeConfig] = None
     general: Optional[GeneralConfig] = None
+    intel: Optional[dict] = None
 
 
 def _require_env(name: str) -> str:

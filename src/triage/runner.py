@@ -80,6 +80,7 @@ class RunOutcome:
     skill: str = ""
     skill_hash: str = ""
     intel: Optional[List[Dict[str, Any]]] = None  # what the intel sources said, as the model was shown it; None = no lookup
+    cti: Optional[Dict[str, Any]] = None  # multi-IOC and D3FEND context from Vareon CTI; None = did not run
     ngsiem: Optional[Dict[str, Any]] = None  # bounded NGSIEM search and the telemetry shown to the model
 
     def finding(self) -> Dict[str, Any]:
@@ -98,6 +99,7 @@ class RunOutcome:
             "skill": self.skill,
             "skill_hash": self.skill_hash,
             "intel": self.intel,
+            "cti": self.cti,
             "ngsiem": self.ngsiem,
             "tool_trace": self.tool_trace,
             "provider": self.provider,
@@ -579,11 +581,11 @@ class TriageRunner:
 
         skill = select_skill(skills, alert)
         # Plain code, before the model: it gets no tool for this, so an alert cannot make it send anything out.
-        enrichment = await enrich(self.intel, alert, detection)
+        enrichment = await enrich(self.intel, alert, detection, ngsiem=ngsiem)
         skill = with_intel_check(skill, enrichment.hit)
         system_prompt = build_system_prompt(soul, skill)
         prompt = redactor.text(build_prompt(
-            detection, detail_text, host_text, enrichment.block, ngsiem_text=ngsiem_text
+            detection, detail_text, host_text, enrichment.block, ngsiem_text=ngsiem_text, cti_text=enrichment.cti_block
         ))
         result = await self.provider.complete(prompt, **self._options(system_prompt, client))
         if not result.success:
@@ -622,6 +624,9 @@ class TriageRunner:
         if enrichment.seen:
             seen.append(redactor.text(enrichment.seen))
             seen.extend(redactor.text(entry) for entry in hit_source_quotes(enrichment.seen))
+        if enrichment.cti_seen:
+            seen.append(redactor.text(enrichment.cti_seen))
+            seen.extend(redactor.text(entry) for entry in hit_source_quotes(enrichment.cti_seen))
         if ngsiem_text:
             seen.append(ngsiem_text)
         return RunOutcome(
@@ -640,5 +645,6 @@ class TriageRunner:
             skill=skill.name,
             skill_hash=skill.digest,
             intel=enrichment.record,
+            cti=enrichment.cti_record,
             ngsiem=ngsiem,
         )

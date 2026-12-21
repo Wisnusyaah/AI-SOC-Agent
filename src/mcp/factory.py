@@ -18,6 +18,7 @@ from ..core.config import LoggingConfig, SamiConfig
 from ..core.config_storage import _dict_to_config, read_config_file
 from ..core.logging import get_logger
 from ..integrations.edr.falcon.falcon_client import FalconEDRClient
+from ..integrations.intel.service import build_vareon_client
 from .mcp_server import SamiGPTMCPServer
 
 logger = get_logger(__name__)
@@ -95,9 +96,20 @@ def _init_edr_client(config: SamiConfig, mcp_logger: logging.Logger):
 build_edr_client = _init_edr_client  # for callers outside this module that need only the client
 
 
+def _init_cti_client(config: SamiConfig, mcp_logger: logging.Logger):
+    """Build the read-only Vareon Intelligence CTI client when configured in ``config.intel``."""
+    client = build_vareon_client(config.intel)
+    if client is not None:
+        mcp_logger.info("Vareon Intelligence CTI client initialized")
+    return client
+
+
+build_cti_client = _init_cti_client
+
+
 def build_mcp_server(config: Optional[SamiConfig] = None) -> MCPBuildResult:
     """
-    Construct a SamiGPTMCPServer backed by the configured Falcon EDR.
+    Construct a SamiGPTMCPServer backed by the configured Falcon EDR and optional Vareon CTI.
 
     A missing or broken integration is skipped so the server still starts.
     """
@@ -105,15 +117,18 @@ def build_mcp_server(config: Optional[SamiConfig] = None) -> MCPBuildResult:
     mcp_logger = logging.getLogger("sami.mcp")
 
     edr_client = _init_edr_client(config, mcp_logger)
-    server = SamiGPTMCPServer(edr_client=edr_client)
+    cti_client = _init_cti_client(config, mcp_logger)
+    server = SamiGPTMCPServer(edr_client=edr_client, cti_client=cti_client)
 
     integrations = {
         "edr": edr_client is not None,
+        "cti": cti_client is not None,
         "tools_count": len(server.tools),
     }
     mcp_logger.info(
-        "MCP server built with %s tools (edr=%s)",
+        "MCP server built with %s tools (edr=%s, cti=%s)",
         integrations["tools_count"],
         integrations["edr"],
+        integrations["cti"],
     )
     return MCPBuildResult(server=server, integrations=integrations)

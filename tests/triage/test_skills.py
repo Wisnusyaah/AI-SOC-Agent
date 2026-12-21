@@ -102,26 +102,55 @@ def test_the_agent_folder_can_be_moved(monkeypatch, tmp_path):
 
 
 def test_the_shipped_files_load_and_route_real_alert_fields():
+    from src.triage.agent_files import AgentFiles, SkillDraft, compose_skill
+
     skills = load_skills(REPO / "agent")
-    assert load_soul(REPO / "agent")
+    soul = load_soul(REPO / "agent")
+    assert soul
+    assert "confidence score" not in soul.lower()
     route = lambda alert: select_skill(skills, alert).name  # noqa: E731
     assert route({"name": "MacCustomTemplateCriticalPattern", "rule_group_name": "Example DLP Rule Group"}) == "dlp-removal"
+    assert route({"name": "DemoMediumPattern", "display_name": "TestTriggerMedium"}) == "sensor-test"
+    assert route({"display_name": "TestTriggerCritical"}) == "sensor-test"
+    assert route({"cmdline": "bash -c crowdstrike_test_high"}) == "sensor-test"
+    assert route({"description": "A low level detection was triggered on this process for testing purposes."}) == "sensor-test"
+    assert route({"filename": "eicar.com", "tactic": "Machine Learning"}) == "sensor-test"
     assert route({"name": "MacCustomTemplateInformationalPattern", "rule_group_name": "Example Group"}) == "custom-ioa"
     assert route({"name": "VolumeShadowSnapshotDeleted"}) == "default"
     assert route({"name": "MLSensorFPMLowest", "tactic": "Machine Learning", "technique": "Sensor-based ML"}) == "ml-file"
     mandatory = {s.name: [c.id for c in s.checks if c.mandatory] for s in skills}
     assert mandatory["ml-file"] == ["file", "asal", "tindakan_falcon"]
+    assert mandatory["sensor-test"] == ["pemicu", "aktor", "anomali"]
     assert mandatory["dlp-removal"] == ["aktor", "aksi"]
     assert mandatory["custom-ioa"] == ["rule", "tindakan_falcon", "keabsahan"]
     assert mandatory["default"] == ["aktor", "aksi"]
     default = next(skill for skill in skills if skill.name == "default")
-    izin = next(check for check in default.checks if check.id == "izin")
-    assert not izin.mandatory
+    assert [check.id for check in default.checks] == ["aktor", "aksi", "dampak", "terkait", "reputasi"]
     dlp = next(skill for skill in skills if skill.name == "dlp-removal")
     dlp_izin = next(check for check in dlp.checks if check.id == "izin")
     assert not dlp_izin.mandatory
     assert "bukan bukti tindakan tidak diizinkan" in dlp.context
     assert "Jangan memilih `suspicious` hanya karena bukti izin tidak tersedia" in dlp.context
+
+    # Every shipped skill must stay editable via the Agent UI limits (check length, context length, match fields).
+    for item in AgentFiles(REPO / "agent").overview()["skills"]:
+        assert item["error"] is None
+        compose_skill(SkillDraft(
+            name=item["name"], order=item["order"], match=item["match"],
+            context=item["context"], checks=item["checks"],
+        ))
+
+
+def test_sensor_test_skill_classifies_clean_tests_as_false_positive_and_forbids_tuning():
+    skills = load_skills(REPO / "agent")
+    skill = select_skill(skills, {"name": "DemoCriticalPattern"})
+
+    assert skill.name == "sensor-test"
+    assert "false_positive" in skill.context
+    assert "JANGAN PERNAH merekomendasikan exclusion" in skill.context
+    assert "TestTrigger*" in skill.context
+    anomali = next(check for check in skill.checks if check.id == "anomali")
+    assert anomali.mandatory and "answered" in anomali.question
 
 
 def test_ml_file_skill_treats_build_tools_as_examples_and_requires_positive_benign_context():
@@ -132,5 +161,9 @@ def test_ml_file_skill_treats_build_tools_as_examples_and_requires_positive_beni
     assert "daftar tool ini hanya contoh" in skill.context
     assert "artefak legitimate yang konsisten dengan asal dan konteks pembuatannya" in skill.context
     assert "Ketiadaan hit threat intel saja tidak cukup" in skill.context
+    assert "MalwareBazaar" in skill.context
+    assert "proses penulis" in skill.context
     perilaku = next(check for check in skill.checks if check.id == "perilaku")
     assert "status answered" in perilaku.question
+    reputasi = next(check for check in skill.checks if check.id == "reputasi")
+    assert "proses penulis" in reputasi.question

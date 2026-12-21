@@ -149,6 +149,7 @@ class FindingReader:
                 skill=finding.skill,
                 skill_hash=finding.skill_hash,
                 intel=finding.intel,
+                cti=finding.cti,
                 ngsiem=finding.ngsiem,
             )
         return data

@@ -623,6 +623,26 @@ class APIClient {
         }
     }
 
+    async checkVareon() {
+        try {
+            return await this.request('/api/integrations/intel/vareon/check', { method: 'POST' });
+        } catch (error) {
+            return { success: false, ok: false, error: error.message, message: error.message };
+        }
+    }
+
+    async lookupVareon(iocType, value) {
+        try {
+            return await this.request('/api/integrations/intel/vareon/lookup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ioc_type: iocType || 'auto', value: value || '' }),
+            });
+        } catch (error) {
+            return { success: false, found: false, status: 'error', summary: error.message, error: error.message };
+        }
+    }
+
     /* Queue a finished alert for triage again. Resolves to { success, job_id } or { success: false, error }. */
     async retriageDetection(detectionId) {
         try {

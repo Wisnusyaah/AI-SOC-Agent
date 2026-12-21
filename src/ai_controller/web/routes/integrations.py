@@ -7,12 +7,16 @@ the LLM provider and the MCP tool gateway that agents talk to.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+import requests
+import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -20,7 +24,22 @@ from pydantic import BaseModel
 from ....core.config_storage import get_section, load_raw_config, update_raw_section
 from ....core.logging import get_logger
 from ....core.secrets import is_masked_secret, mask_secret
-from ....integrations.intel.service import get_intel_service
+from ....db.engine import get_engine, session_scope
+from ....db.migrate import ensure_schema
+from ....db.models import CtiLookup
+from ....integrations.intel.base import UnexpectedAnswer, clean_text
+from ....integrations.intel.service import (
+    _summarize_d3fend,
+    get_intel_service,
+    get_vareon_client,
+    parse_vareon_settings,
+    reset_intel_service,
+)
+from ....integrations.intel.vareon import (
+    DEFAULT_CLIENT_ID,
+    normalize_base_url,
+    summarize_ioc_detail,
+)
 from ....llm.registry import create_provider
 from ....mcp.supervisor import get_supervisor
 
@@ -96,13 +115,19 @@ def _cards() -> List[IntegrationCard]:
     )
 
     intel = raw.get("intel") if isinstance(raw.get("intel"), dict) else {}
-    named = [name for name, section in (("VirusTotal", "virustotal"), ("abuse.ch", "abusech")) if _intel_key(intel, section)]
+    named: List[str] = []
+    vareon_url, vareon_key = _vareon_settings(intel)
+    if vareon_url and vareon_key:
+        named.append(f"Vareon ({_host(vareon_url)})")
+    named.extend(
+        name for name, section in (("VirusTotal", "virustotal"), ("abuse.ch", "abusech")) if _intel_key(intel, section)
+    )
     cards.append(
         IntegrationCard(
             "intel",
-            "Threat intel (file hashes)",
+            "Threat intel (Vareon & file hashes)",
             "Threat intelligence",
-            "Looks up the SHA256 of an alert's files before the agent judges it. Only the hash is sent.",
+            "Enriches triage alerts with Vareon Intelligence (hashes, NGSIEM IOCs, D3FEND) and public hash lookups.",
             ", ".join(named) if named else "No key set",
             bool(named) and intel.get("enabled", True) is not False,
         )
@@ -212,6 +237,13 @@ EICAR_SHA256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
 def _intel_key(section: Dict[str, Any], name: str) -> str:
     part = section.get(name)
     return str(part.get("api_key") or "").strip() if isinstance(part, dict) else ""
+
+
+def _vareon_settings(section: Dict[str, Any]) -> tuple[str, str]:
+    part = section.get("vareon")
+    if not isinstance(part, dict):
+        return "", ""
+    return normalize_base_url(part.get("base_url")), str(part.get("api_key") or "").strip()
 
 
 def _test_intel() -> Dict[str, Any]:
@@ -361,6 +393,11 @@ class IntelConfigBody(BaseModel):
     vt_requests_per_minute: int = 4
     clear_virustotal: bool = False
     clear_abusech: bool = False
+    vareon_base_url: Optional[str] = None
+    vareon_key: str = ""
+    vareon_verify_ssl: Optional[bool] = None
+    vareon_client_id: Optional[str] = None
+    clear_vareon: bool = False
 
 
 def _intel_form() -> Dict[str, Any]:
@@ -373,6 +410,10 @@ def _intel_form() -> Dict[str, Any]:
     except (TypeError, ValueError):
         per_minute = 4
     virustotal, abusech = _intel_key(section, "virustotal"), _intel_key(section, "abusech")
+    vareon = section.get("vareon") if isinstance(section.get("vareon"), dict) else {}
+    vareon_url = str(vareon.get("base_url") or "").strip().rstrip("/")
+    vareon_key = str(vareon.get("api_key") or "").strip()
+    vareon_client_id = str(vareon.get("client_id") or "").strip() or DEFAULT_CLIENT_ID
     return {
         "storage": protected.describe(),
         "enabled": section.get("enabled", True) is not False,
@@ -381,6 +422,11 @@ def _intel_form() -> Dict[str, Any]:
         "virustotal_set": bool(virustotal),
         "abusech_set": bool(abusech),
         "vt_requests_per_minute": per_minute,
+        "vareon_base_url": vareon_url,
+        "vareon_key": mask_secret(vareon_key),
+        "vareon_set": bool(normalize_base_url(vareon_url) and vareon_key),
+        "vareon_verify_ssl": bool(vareon.get("verify_ssl", False)),
+        "vareon_client_id": vareon_client_id,
     }
 
 
@@ -391,7 +437,7 @@ async def get_intel_config():
 
 @router.put("/intel/config")
 async def save_intel_config(body: IntelConfigBody):
-    """Save the threat-intel keys. A masked or blank key keeps the saved one; clearing one is explicit."""
+    """Save the threat-intel keys (Vareon, VirusTotal, abuse.ch). Masked or blank keys keep saved ones."""
     existing = get_section("intel", {})
     errors: Dict[str, str] = {}
     section: Dict[str, Any] = dict(existing)
@@ -412,6 +458,47 @@ async def save_intel_config(body: IntelConfigBody):
             continue
         previous = existing.get(name) if isinstance(existing.get(name), dict) else {}
         section[name] = {**previous, "api_key": key}
+
+    # Vareon Intelligence settings (PAT vrp_... + on-prem server URL)
+    prev_vareon = existing.get("vareon") if isinstance(existing.get("vareon"), dict) else {}
+    vareon_touched = any((
+        body.vareon_base_url is not None,
+        bool((body.vareon_key or "").strip()),
+        body.vareon_verify_ssl is not None,
+        body.vareon_client_id is not None,
+        body.clear_vareon,
+    ))
+    if vareon_touched:
+        next_vareon: Dict[str, Any] = dict(prev_vareon)
+        if body.vareon_base_url is not None:
+            raw_url = body.vareon_base_url.strip()
+            if not raw_url:
+                next_vareon["base_url"] = ""
+            else:
+                norm_url = normalize_base_url(raw_url)
+                if not norm_url:
+                    errors["vareon_base_url"] = "Enter a valid http:// or https:// URL for your Vareon server."
+                else:
+                    next_vareon["base_url"] = norm_url
+        v_text = (body.vareon_key or "").strip()
+        if body.clear_vareon:
+            next_vareon["api_key"] = ""
+        elif not v_text or is_masked_secret(v_text):
+            next_vareon["api_key"] = str(prev_vareon.get("api_key") or "").strip()
+        elif _KEY_SHAPE.match(v_text):
+            next_vareon["api_key"] = v_text
+        else:
+            errors["vareon_key"] = f"The Vareon token must be 1 to {MAX_KEY_CHARS} letters, digits, dots, dashes or underscores, with no spaces."
+        if body.vareon_verify_ssl is not None:
+            next_vareon["verify_ssl"] = bool(body.vareon_verify_ssl)
+        if body.vareon_client_id is not None:
+            cid = body.vareon_client_id.strip()
+            if cid and not re.fullmatch(r"[A-Za-z0-9._\-]{1,64}", cid):
+                errors["vareon_client_id"] = "Client ID may only contain letters, digits, dots, dashes, or underscores."
+            else:
+                next_vareon["client_id"] = cid or DEFAULT_CLIENT_ID
+        section["vareon"] = next_vareon
+
     if not 0 <= body.vt_requests_per_minute <= MAX_PER_MINUTE:
         errors["vt_requests_per_minute"] = f"Use a number from 0 (no limit) to {MAX_PER_MINUTE}."
     if errors:
@@ -421,8 +508,416 @@ async def save_intel_config(body: IntelConfigBody):
         )
     section["vt_requests_per_minute"] = body.vt_requests_per_minute
     await asyncio.to_thread(update_raw_section, "intel", section)
-    logger.info("Integration settings: threat-intel keys saved")  # the next triage job reads them; no restart
+    reset_intel_service()
+    try:
+        await asyncio.to_thread(get_supervisor().reload_cti_client)
+    except Exception:
+        logger.warning("Could not reload the Vareon CTI client on the running MCP server", exc_info=True)
+    logger.info("Integration settings: threat-intel settings saved")  # the next triage job reads them; no restart
     return {"success": True, "config": _intel_form()}
+
+
+# -- Vareon Intelligence live diagnostics & quick lookup -----------------------------
+_VAREON_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_VAREON_SHA1_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_VAREON_MD5_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+_VAREON_CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
+_VAREON_TECH_RE = re.compile(r"^T\d{4}(?:\.\d{3})?$", re.IGNORECASE)
+_VAREON_LOOKUP_TYPES = frozenset({"auto", "sample", "sha256", "sha1", "md5", "ip", "domain", "url", "cve", "technique"})
+
+
+class VareonLookupBody(BaseModel):
+    ioc_type: str = "auto"
+    value: str = ""
+
+
+def _safe_vareon_error(exc: Exception) -> str:
+    if isinstance(exc, UnexpectedAnswer):
+        return "Unexpected response format"
+    if isinstance(exc, requests.HTTPError):
+        code = getattr(exc.response, "status_code", None)
+        if code == 401:
+            return "HTTP 401 (invalid or expired PAT)"
+        if code == 403:
+            return "HTTP 403 (insufficient PAT permissions)"
+        return f"HTTP {code}" if code else "HTTP error"
+    return type(exc).__name__
+
+
+def _cti_cache_stats() -> Dict[str, int]:
+    try:
+        engine = ensure_schema(get_engine())
+        with session_scope(engine) as session:
+            rows = session.execute(
+                sa.select(CtiLookup.status, sa.func.count())
+                .where(CtiLookup.source == "Vareon")
+                .group_by(CtiLookup.status)
+            ).all()
+        counts = {str(status): int(count) for status, count in rows}
+        return {
+            "total": sum(counts.values()),
+            "hits": counts.get("found", 0),
+            "not_found": counts.get("not_found", 0),
+        }
+    except Exception:  # noqa: BLE001 - optional diagnostics metric
+        return {"total": 0, "hits": 0, "not_found": 0}
+
+
+def _mcp_vareon_stats() -> Dict[str, Any]:
+    try:
+        status = get_supervisor().status()
+        integrations = status.get("integrations") if isinstance(status, dict) else {}
+        cti_active = bool(isinstance(integrations, dict) and integrations.get("cti"))
+        tools = status.get("tools") if isinstance(status, dict) else None
+        if isinstance(tools, list):
+            vareon_tools = [t for t in tools if isinstance(t, str) and t.startswith("vareon_")]
+            tool_count = len(vareon_tools)
+        else:
+            tool_count = 7 if cti_active else 0
+        return {"active": cti_active, "tools": tool_count}
+    except Exception:  # noqa: BLE001
+        return {"active": False, "tools": 0}
+
+
+def _run_vareon_check() -> Dict[str, Any]:
+    section = get_section("intel", {})
+    parsed = parse_vareon_settings(section)
+    cache_stats = _cti_cache_stats()
+    mcp_stats = _mcp_vareon_stats()
+    if parsed is None:
+        return {
+            "success": True,
+            "ok": False,
+            "configured": False,
+            "host": "",
+            "client_id": DEFAULT_CLIENT_ID,
+            "verify_ssl": False,
+            "latency_ms": None,
+            "summary": {
+                "total_iocs": None,
+                "total_articles": None,
+                "d3fend_count": None,
+                "cache_total": cache_stats["total"],
+                "cache_hits": cache_stats["hits"],
+                "cache_not_found": cache_stats["not_found"],
+                "mcp_active": mcp_stats["active"],
+                "mcp_tools": mcp_stats["tools"],
+            },
+            "probes": [],
+            "message": "Vareon Intelligence is not configured. Enter your Server URL and read-only PAT, then save.",
+        }
+
+    base_url, _api_key, verify_ssl, client_id, _timeout = parsed
+    client = get_vareon_client()
+    if client is None:
+        return {
+            "success": True,
+            "ok": False,
+            "configured": False,
+            "host": _host(base_url),
+            "client_id": client_id,
+            "verify_ssl": verify_ssl,
+            "latency_ms": None,
+            "summary": {"cache_total": cache_stats["total"], "cache_hits": cache_stats["hits"], "mcp_active": mcp_stats["active"], "mcp_tools": mcp_stats["tools"]},
+            "probes": [],
+            "message": "Vareon Intelligence client could not be initialized.",
+        }
+
+    def probe_iocs() -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        try:
+            body = client.check_connection(timeout=10.0)
+            ms = round((time.perf_counter() - t0) * 1000)
+            total = body.get("total_iocs")
+            detail = f"{int(total):,} IOCs" if isinstance(total, int) else "Reachable"
+            return {"id": "iocs", "name": "PAT Auth & IOC Feed", "endpoint": "GET /api/iocs?page_size=1", "ok": True, "status": "200 OK", "latency_ms": ms, "detail": detail, "total": total}
+        except Exception as exc:  # noqa: BLE001
+            ms = round((time.perf_counter() - t0) * 1000)
+            return {"id": "iocs", "name": "PAT Auth & IOC Feed", "endpoint": "GET /api/iocs?page_size=1", "ok": False, "status": _safe_vareon_error(exc), "latency_ms": ms, "detail": "Failed", "total": None}
+
+    def probe_articles() -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        try:
+            body = client.search_articles("", limit=1, timeout=10.0)
+            ms = round((time.perf_counter() - t0) * 1000)
+            total = body.get("total") if isinstance(body, dict) else None
+            articles = body.get("articles") if isinstance(body, dict) else []
+            latest = clean_text(articles[0].get("posted_on") or "", 16) if isinstance(articles, list) and articles and isinstance(articles[0], dict) else ""
+            detail = f"{int(total):,} articles" if isinstance(total, int) else "Reachable"
+            if latest:
+                detail = f"{detail} · latest {latest}"
+            return {"id": "articles", "name": "Curated Newsroom", "endpoint": "GET /api/articles?page_size=1", "ok": True, "status": "200 OK", "latency_ms": ms, "detail": detail, "total": total}
+        except Exception as exc:  # noqa: BLE001
+            ms = round((time.perf_counter() - t0) * 1000)
+            return {"id": "articles", "name": "Curated Newsroom", "endpoint": "GET /api/articles?page_size=1", "ok": False, "status": _safe_vareon_error(exc), "latency_ms": ms, "detail": "Failed", "total": None}
+
+    def probe_d3fend() -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        try:
+            raw = client.get_d3fend("T1059.001", timeout=10.0)
+            ms = round((time.perf_counter() - t0) * 1000)
+            res = _summarize_d3fend("T1059.001", raw)
+            cms = res.data.get("countermeasures") if isinstance(res.data, dict) else []
+            count = len(cms) if isinstance(cms, list) else 0
+            return {"id": "d3fend", "name": "MITRE D3FEND Countermeasures", "endpoint": "GET /api/mitre/d3fend/T1059.001", "ok": True, "status": "200 OK", "latency_ms": ms, "detail": f"{count} mapped", "count": count}
+        except Exception as exc:  # noqa: BLE001
+            ms = round((time.perf_counter() - t0) * 1000)
+            return {"id": "d3fend", "name": "MITRE D3FEND Countermeasures", "endpoint": "GET /api/mitre/d3fend/T1059.001", "ok": False, "status": _safe_vareon_error(exc), "latency_ms": ms, "detail": "Failed", "count": None}
+
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="vareon-check") as pool:
+        f_iocs = pool.submit(probe_iocs)
+        f_articles = pool.submit(probe_articles)
+        f_d3fend = pool.submit(probe_d3fend)
+        p_iocs, p_articles, p_d3fend = f_iocs.result(), f_articles.result(), f_d3fend.result()
+
+    p_mcp = {
+        "id": "mcp",
+        "name": "Sessions Chat MCP Tools",
+        "endpoint": "vareon_lookup_ioc, hunt_pack, cve, entities...",
+        "ok": mcp_stats["active"],
+        "status": "Active" if mcp_stats["active"] else "Idle",
+        "latency_ms": None,
+        "detail": f"{mcp_stats['tools']} read-only tools" if mcp_stats["active"] else "Start MCP server to use in chat",
+    }
+
+    probes = [
+        {k: v for k, v in p_iocs.items() if k != "total"},
+        {k: v for k, v in p_articles.items() if k != "total"},
+        {k: v for k, v in p_d3fend.items() if k != "count"},
+        p_mcp,
+    ]
+    core_ok = bool(p_iocs["ok"])
+    all_http_ok = bool(p_iocs["ok"] and p_articles["ok"] and p_d3fend["ok"])
+    if all_http_ok:
+        message = f"Connected to Vareon Intelligence at {_host(base_url)} (read-only PAT valid)."
+    elif core_ok:
+        message = f"Connected to Vareon IOC API at {_host(base_url)}, but one secondary endpoint failed."
+    else:
+        message = f"Could not reach Vareon Intelligence at {_host(base_url)}: {p_iocs['status']}."
+
+    return {
+        "success": True,
+        "ok": core_ok,
+        "configured": True,
+        "host": _host(base_url),
+        "client_id": client_id,
+        "verify_ssl": verify_ssl,
+        "latency_ms": p_iocs["latency_ms"],
+        "summary": {
+            "total_iocs": p_iocs.get("total"),
+            "total_articles": p_articles.get("total"),
+            "d3fend_count": p_d3fend.get("count"),
+            "cache_total": cache_stats["total"],
+            "cache_hits": cache_stats["hits"],
+            "cache_not_found": cache_stats["not_found"],
+            "mcp_active": mcp_stats["active"],
+            "mcp_tools": mcp_stats["tools"],
+        },
+        "probes": probes,
+        "message": message,
+    }
+
+
+def _detect_lookup_type(raw_type: str, value: str) -> str:
+    kind = (raw_type or "auto").strip().lower()
+    if kind not in _VAREON_LOOKUP_TYPES:
+        raise ValueError("Unsupported lookup type.")
+    if kind != "auto":
+        return kind
+    if _VAREON_CVE_RE.match(value):
+        return "cve"
+    if _VAREON_TECH_RE.match(value):
+        return "technique"
+    if value.lower().startswith(("http://", "https://")):
+        return "url"
+    if _VAREON_SHA256_RE.match(value):
+        return "sha256"
+    if _VAREON_SHA1_RE.match(value):
+        return "sha1"
+    if _VAREON_MD5_RE.match(value):
+        return "md5"
+    try:
+        ipaddress.ip_address(value)
+        return "ip"
+    except ValueError:
+        pass
+    if "." in value and not any(ch.isspace() for ch in value):
+        return "domain"
+    raise ValueError("Could not detect indicator type. Choose a type or enter a valid SHA-256, MD5, IP, domain, URL, CVE, or ATT&CK ID.")
+
+
+def _run_vareon_lookup(ioc_type: str, value: str) -> Dict[str, Any]:
+    client = get_vareon_client()
+    if client is None:
+        raise HTTPException(status_code=400, detail="Vareon Intelligence is not configured.")
+
+    raw_val = (value or "").strip()
+    kind = (ioc_type or "auto").strip().lower()
+    if kind != "sample" and not raw_val:
+        raise HTTPException(status_code=400, detail="Enter an IOC, CVE ID, or ATT&CK technique ID to check.")
+
+    t0 = time.perf_counter()
+    try:
+        if kind == "sample":
+            listing = client.search_iocs("", limit=5, timeout=10.0)
+            items = listing.get("iocs") if isinstance(listing, dict) else []
+            chosen = next(
+                (
+                    item for item in (items if isinstance(items, list) else [])
+                    if isinstance(item, dict)
+                    and str(item.get("type") or "").lower() in ("sha256", "sha1", "md5", "ip", "domain", "url")
+                    and str(item.get("value") or "").strip()
+                    and str(item.get("state") or "active").lower() == "active"
+                ),
+                None,
+            )
+            if chosen is None:
+                ms = round((time.perf_counter() - t0) * 1000)
+                return {
+                    "success": True,
+                    "found": False,
+                    "status": "not_found",
+                    "ioc_type": "sample",
+                    "value": "",
+                    "latency_ms": ms,
+                    "endpoint": "GET /api/iocs?page_size=5",
+                    "summary": "No active IOC found in Vareon to sample.",
+                    "details": {},
+                }
+            kind = str(chosen.get("type") or "").strip().lower()
+            raw_val = str(chosen.get("value") or "").strip()
+        else:
+            kind = _detect_lookup_type(kind, raw_val)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        ms = round((time.perf_counter() - t0) * 1000)
+        return {
+            "success": True,
+            "found": False,
+            "status": "error",
+            "ioc_type": kind,
+            "value": clean_text(raw_val, 160),
+            "latency_ms": ms,
+            "endpoint": "GET /api/iocs",
+            "summary": _safe_vareon_error(exc),
+            "details": {},
+        }
+
+    try:
+        if kind == "cve":
+            clean_id = raw_val.upper()
+            detail = client.get_cve(clean_id, timeout=10.0)
+            ms = round((time.perf_counter() - t0) * 1000)
+            if not isinstance(detail, dict):
+                return {
+                    "success": True,
+                    "found": False,
+                    "status": "not_found",
+                    "ioc_type": "cve",
+                    "value": clean_id,
+                    "latency_ms": ms,
+                    "endpoint": f"GET /api/cve-db/{clean_id}",
+                    "summary": f"{clean_id} was not found in Vareon CVE DB.",
+                    "details": {},
+                }
+            cvss = detail.get("cvss_score") or detail.get("cvss") or detail.get("base_score")
+            severity = clean_text(detail.get("severity") or "", 24)
+            kev = bool(detail.get("cisa_kev") or detail.get("in_kev") or detail.get("is_kev"))
+            epss = detail.get("epss") or detail.get("epss_score")
+            desc = clean_text(detail.get("summary") or detail.get("description") or "", 220)
+            parts = [p for p in (severity, f"CVSS {cvss}" if cvss is not None else "", "CISA KEV" if kev else "") if p]
+            return {
+                "success": True,
+                "found": True,
+                "status": "found",
+                "ioc_type": "cve",
+                "value": clean_id,
+                "latency_ms": ms,
+                "endpoint": f"GET /api/cve-db/{clean_id}",
+                "summary": " · ".join(parts) + (f" — {desc}" if desc else "") if parts else (desc or "CVE found in Vareon"),
+                "details": {
+                    "severity": severity,
+                    "cvss": cvss,
+                    "epss": epss,
+                    "cisa_kev": kev,
+                    "monitored": bool(detail.get("monitored") or detail.get("in_techstack")),
+                    "description": desc,
+                },
+            }
+
+        if kind == "technique":
+            clean_tid = raw_val.upper()
+            raw = client.get_d3fend(clean_tid, timeout=10.0)
+            ms = round((time.perf_counter() - t0) * 1000)
+            res = _summarize_d3fend(clean_tid, raw)
+            cms = res.data.get("countermeasures") if isinstance(res.data, dict) else []
+            return {
+                "success": True,
+                "found": res.status == "found",
+                "status": res.status,
+                "ioc_type": "technique",
+                "value": clean_tid,
+                "latency_ms": ms,
+                "endpoint": f"GET /api/mitre/d3fend/{clean_tid}",
+                "summary": res.summary if res.status == "found" else f"No D3FEND countermeasures mapped for {clean_tid}.",
+                "details": {"countermeasures": cms},
+            }
+
+        detail = client.lookup_ioc(kind, raw_val, timeout=10.0)
+        ms = round((time.perf_counter() - t0) * 1000)
+        endpoint = f"GET /api/iocs?ioc_type=url&search=..." if kind == "url" else f"GET /api/iocs/{kind}/{clean_text(raw_val, 80)}"
+        if detail is None:
+            return {
+                "success": True,
+                "found": False,
+                "status": "not_found",
+                "ioc_type": kind,
+                "value": clean_text(raw_val, 200),
+                "latency_ms": ms,
+                "endpoint": endpoint,
+                "summary": "Vareon: not found (not listed as an active IOC).",
+                "details": {},
+            }
+        summarized = summarize_ioc_detail(detail)
+        return {
+            "success": True,
+            "found": summarized.status == "found",
+            "status": summarized.status,
+            "ioc_type": kind,
+            "value": clean_text(detail.get("value") or raw_val, 200),
+            "latency_ms": ms,
+            "endpoint": endpoint,
+            "summary": f"Vareon: {summarized.summary}",
+            "details": summarized.data,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        ms = round((time.perf_counter() - t0) * 1000)
+        return {
+            "success": True,
+            "found": False,
+            "status": "error",
+            "ioc_type": kind,
+            "value": clean_text(raw_val, 200),
+            "latency_ms": ms,
+            "endpoint": f"GET /api/iocs/{kind}/...",
+            "summary": _safe_vareon_error(exc),
+            "details": {},
+        }
+
+
+@router.post("/intel/vareon/check")
+async def check_vareon_integration():
+    """Run live read-only diagnostics against the saved Vareon Intelligence server."""
+    return await asyncio.to_thread(_run_vareon_check)
+
+
+@router.post("/intel/vareon/lookup")
+async def lookup_vareon_indicator(body: VareonLookupBody):
+    """Run a live read-only IOC, CVE, or MITRE D3FEND test lookup against Vareon Intelligence."""
+    return await asyncio.to_thread(_run_vareon_lookup, body.ioc_type, body.value)
 
 
 @router.get("")

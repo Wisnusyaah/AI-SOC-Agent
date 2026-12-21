@@ -37,7 +37,7 @@ def status_of(result):
 
 
 @pytest.mark.parametrize("quote", [
-    "root", "user: root", '"user": "root"', "  SUDO   /usr/local/dlpvendor/agent/bin/UNINSTALL.sh ",
+    "root", "user: root", "user : root", '"user": "root"', "  SUDO   /usr/local/dlpvendor/agent/bin/UNINSTALL.sh ",
     "dlpvendor/agent", "count: 3", "49632",
 ])
 def test_a_quote_from_the_data_counts_whatever_its_case_spacing_or_json_quotes(quote):
@@ -117,7 +117,8 @@ def test_default_false_positive_is_not_downgraded_for_missing_org_authorization(
     result = score("false_positive", answers, [], default, seen)
 
     assert result.verdict == "false_positive"
-    assert status_of(result)["izin"] == "unknown"
+    assert "izin" not in status_of(result)
+    assert status_of(result)["dampak"] == "unknown"
     assert result.confidence == "low"
 
 

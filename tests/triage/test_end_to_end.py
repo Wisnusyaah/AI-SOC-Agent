@@ -94,7 +94,7 @@ class ScriptedModel:
             "checks": [
                 {"id": "aksi", "status": "answered", "answer": "PowerShell",
                  "quote": details["detection"]["process"]["command_line"]},
-                {"id": "izin", "status": "answered", "answer": "diizinkan", "quote": "tiket CHG-1234 disetujui"},
+                {"id": "dampak", "status": "answered", "answer": "diizinkan", "quote": "tiket CHG-1234 disetujui"},
             ],
             "recommendations": [{"kind": "contain", "detail": "Pertimbangkan isolasi host bila user membantah."}],
         }

@@ -52,7 +52,7 @@ def test_every_agent_route_needs_a_login(folder, method, path):
 def test_overview_lists_the_files(client):
     body = client.get("/api/agent").json()
     assert body["success"] is True and body["soul"]["text"]
-    assert [s["name"] for s in body["skills"]] == ["dlp-removal", "ml-file", "custom-ioa", "default"]
+    assert [s["name"] for s in body["skills"]] == ["dlp-removal", "sensor-test", "ml-file", "custom-ioa", "default"]
     assert body["deleted"] == [] and "tactic" in body["match_fields"]
 
 
