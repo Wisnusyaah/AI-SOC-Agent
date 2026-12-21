@@ -2,7 +2,7 @@
  * NGSIEM search, hash lookups and what the agent did are one tab away. Every value from Falcon or the model is
  * put on the page with textContent. Labels and constants shared with the list are in detections.js. */
 
-const DET_TABS = [['checks', 'Checks'], ['alert', 'Alert'], ['ngsiem', 'NGSIEM'], ['intel', 'Intel hash'], ['trace', 'Agent trace']];
+const DET_TABS = [['checks', 'Checks'], ['alert', 'Alert'], ['ngsiem', 'NGSIEM'], ['intel', 'Intel & CTI'], ['trace', 'Agent trace']];
 const DET_IOC_SKIP_DOMAINS = new Set(['exe', 'dll', 'sys', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'sh', 'py', 'tmp', 'log', 'txt', 'dat', 'dmp', 'json', 'xml', 'yml', 'yaml', 'ini', 'cfg', 'conf', 'csv', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'tar', 'gz', 'dmg', 'pkg', 'app', 'plist', 'local', 'lan', 'internal']);
 const DET_IOC_SKIP_IPS = new Set(['0.0.0.0', '127.0.0.1', '255.255.255.255']);
 
@@ -283,9 +283,25 @@ class DetectionDetail {
         return '';
     }
 
+    intelHitCount(finding) {
+        if (!finding) return 0;
+        let hits = 0;
+        if (Array.isArray(finding.intel)) {
+            finding.intel.forEach((item) => {
+                if (!item || !Array.isArray(item.results)) return;
+                item.results.forEach((r) => { if (r && r.status === 'found') hits += 1; });
+            });
+        }
+        if (finding.cti && Array.isArray(finding.cti.iocs)) {
+            finding.cti.iocs.forEach((item) => { if (item && item.status === 'found') hits += 1; });
+        }
+        return hits;
+    }
+
     tabs(host, detail, inline = false) {
         const bar = this.node('div', 'det-tabs');
         bar.setAttribute('role', 'tablist');
+        const hasIntelHit = this.intelHitCount(detail && detail.finding) > 0;
         DET_TABS.forEach(([id, label]) => {
             const count = this.tabCount(id, detail);
             const button = this.node('button', `det-tab${id === this.tab ? ' is-active' : ''}`);
@@ -294,6 +310,11 @@ class DetectionDetail {
             button.setAttribute('role', 'tab');
             button.setAttribute('aria-selected', id === this.tab ? 'true' : 'false');
             button.append(this.node('span', null, label));
+            if (id === 'intel' && hasIntelHit) {
+                const dot = this.node('span', 'det-tab-hit-dot');
+                dot.setAttribute('aria-hidden', 'true');
+                button.append(dot);
+            }
             if (count) button.append(this.node('span', 'det-tab-count', count));
             button.addEventListener('click', () => {
                 this.tab = id;
@@ -656,13 +677,144 @@ class DetectionDetail {
         host.append(panel);
     }
 
+    intelStatusMeta(status, data) {
+        if (status === 'clean' && data && data.state === 'allowlisted') {
+            return { cls: 'is-allowlisted', label: 'Allowlisted' };
+        }
+        if (status === 'found') return { cls: 'is-found', label: 'Found' };
+        if (status === 'clean') return { cls: 'is-clean', label: 'Clean' };
+        if (status === 'error') return { cls: 'is-error', label: 'Error' };
+        if (status === 'skipped') return { cls: 'is-skipped', label: 'Skipped' };
+        return { cls: 'is-not-found', label: 'Not found' };
+    }
+
+    renderVareonMetadata(container, data) {
+        if (!data || typeof data !== 'object') return;
+        const chips = this.node('div', 'det-cti-meta');
+        if (data.confidence_score != null) {
+            const confLabel = data.actionability_label
+                ? `conf ${data.confidence_score} · ${data.actionability_label}`
+                : `conf ${data.confidence_score}`;
+            chips.append(this.node('span', 'det-intel-pill is-accent', confLabel));
+        }
+        if (data.recommended_action) {
+            chips.append(this.node('span', 'det-cti-chip', `action: ${data.recommended_action}`));
+        }
+        if (data.seen_count) {
+            chips.append(this.node('span', 'det-cti-chip is-mono', `seen ${data.seen_count}x`));
+        }
+        if (data.tlp) {
+            chips.append(this.node('span', 'det-cti-chip is-mono', `TLP:${String(data.tlp).toUpperCase()}`));
+        }
+        if (data.first_seen || data.last_seen) {
+            const span = [data.first_seen, data.last_seen].filter(Boolean).join(' → ');
+            chips.append(this.node('span', 'det-cti-chip is-mono', span));
+        }
+        (Array.isArray(data.threat_actors) ? data.threat_actors : []).forEach((ta) => {
+            if (ta) chips.append(this.node('span', 'det-cti-chip is-ta', `TA: ${ta}`));
+        });
+        (Array.isArray(data.tags) ? data.tags : []).forEach((tag) => {
+            if (tag) chips.append(this.node('span', 'det-cti-chip', `#${tag}`));
+        });
+        (Array.isArray(data.providers) ? data.providers : []).forEach((p) => {
+            if (!p || !p.name) return;
+            const score = p.score != null ? ` (${p.score})` : '';
+            const isBad = p.verdict === 'malicious' || p.verdict === 'suspicious';
+            chips.append(this.node('span', `det-cti-chip${isBad ? ' is-provider-bad' : ''}`, `${p.name}: ${p.verdict || 'unknown'}${score}`));
+        });
+        if (chips.childElementCount) container.append(chips);
+
+        const sources = Array.isArray(data.sources) ? data.sources : [];
+        if (sources.length) {
+            const box = this.node('div', 'det-cti-articles');
+            box.append(this.node('div', 'det-cti-articles-label', 'CTI articles & reports'));
+            sources.forEach((s) => {
+                if (!s || typeof s !== 'object') return;
+                const row = this.node('div', 'det-cti-article-row');
+                const title = String(s.source_name || 'CTI report');
+                if (typeof s.url === 'string' && /^https?:\/\//i.test(s.url)) {
+                    const link = this.node('a', 'det-cti-article-link', `${title} ↗`);
+                    link.href = s.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    row.append(link);
+                } else {
+                    row.append(this.node('strong', null, title));
+                }
+                if (s.context) row.append(this.node('span', 'det-cti-article-ctx', String(s.context)));
+                box.append(row);
+            });
+            if (box.childElementCount > 1) container.append(box);
+        }
+    }
+
+    renderIntelSummaryStrip(host, finding) {
+        const hashItems = Array.isArray(finding.intel) ? finding.intel : [];
+        const cti = finding.cti;
+        const ctiIocs = (cti && Array.isArray(cti.iocs)) ? cti.iocs : [];
+        if (!hashItems.length && !cti) return;
+
+        let hashHits = 0;
+        let allowlisted = 0;
+        hashItems.forEach((item) => {
+            if (!item || !Array.isArray(item.results)) return;
+            item.results.forEach((r) => {
+                if (!r) return;
+                if (r.status === 'found') hashHits += 1;
+                if (r.status === 'clean' && r.data && r.data.state === 'allowlisted') allowlisted += 1;
+            });
+        });
+        let ctiHits = 0;
+        let notFound = 0;
+        ctiIocs.forEach((item) => {
+            if (!item) return;
+            if (item.status === 'found') ctiHits += 1;
+            else if (item.status === 'clean' && item.data && item.data.state === 'allowlisted') allowlisted += 1;
+            else if (item.status === 'not_found') notFound += 1;
+        });
+        const totalHits = hashHits + ctiHits;
+        const d3fendCount = (cti && cti.technique && Array.isArray(cti.technique.countermeasures))
+            ? cti.technique.countermeasures.length
+            : 0;
+
+        const strip = this.node('div', 'det-cti-summary');
+        const metrics = this.node('div', 'det-cti-summary-metrics');
+        if (totalHits > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-found', `${totalHits} intel hit${totalHits === 1 ? '' : 's'}`));
+        } else {
+            metrics.append(this.node('span', 'det-intel-pill is-not-found', '0 malicious hits'));
+        }
+        if (allowlisted > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-allowlisted', `${allowlisted} allowlisted in Vareon`));
+        }
+        if (notFound > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-not-found', `${notFound} not listed`));
+        }
+        if (d3fendCount > 0) {
+            metrics.append(this.node('span', 'det-intel-pill is-accent', `${d3fendCount} D3FEND countermeasures`));
+        }
+        if (cti && cti.error) {
+            metrics.append(this.node('span', 'det-intel-pill is-error', 'Vareon unreachable'));
+        }
+        strip.append(metrics, this.node('span', 'det-cti-summary-note', 'Read-only enrichment · Private IPs & local hosts excluded'));
+        host.append(strip);
+    }
+
     intelTab(host, detail) {
-        this.renderIocSection(host, detail);
         const finding = detail.finding || {};
+        this.renderIntelSummaryStrip(host, finding);
+        if (finding.cti) {
+            this.renderVareonCti(host, finding.cti);
+        }
         const items = finding.intel;
         const panel = this.node('section', 'det-panel det-checks-panel');
         const head = this.node('div', 'det-panel-head');
-        head.append(this.node('h4', null, 'Intel hash'));
+        const headLeft = this.node('div', 'det-panel-head-left');
+        headLeft.append(this.node('h4', null, 'Intel hash'));
+        if (Array.isArray(items) && items.length) {
+            headLeft.append(this.node('span', 'det-panel-sub', `${items.length} SHA-256 checked`));
+        }
+        head.append(headLeft);
         panel.append(head);
         if (!Array.isArray(items) || !items.length) {
             panel.append(this.node('p', 'page-note det-panel-empty', 'No hash lookups are stored for this alert.'));
@@ -671,64 +823,114 @@ class DetectionDetail {
             panel.append(this.node('p', 'page-note det-panel-foot', '"Not found" or "clean" never counts as proof that a file is allowed.'));
         }
         host.append(panel);
-        if (finding.cti) {
-            this.renderVareonCti(host, finding.cti);
-        }
+        this.renderIocSection(host, detail);
     }
 
     /* Multi-IOC and D3FEND enrichment from Vareon Intelligence. Strictly textContent. */
     renderVareonCti(host, cti) {
         const panel = this.node('section', 'det-panel det-checks-panel');
         const head = this.node('div', 'det-panel-head');
-        head.append(this.node('h4', null, 'Vareon CTI (multi-IOC & D3FEND)'));
+        const headLeft = this.node('div', 'det-panel-head-left');
+        const iocs = Array.isArray(cti.iocs) ? cti.iocs : [];
+        headLeft.append(this.node('h4', null, 'Vareon CTI (multi-IOC & D3FEND)'));
+        headLeft.append(this.node(
+            'span',
+            'det-panel-sub',
+            cti.error ? 'Degraded' : `${iocs.length} external IOC${iocs.length === 1 ? '' : 's'} checked`,
+        ));
+        head.append(headLeft);
         panel.append(head);
 
         if (cti.error) {
-            panel.append(this.node('p', 'det-text', `Vareon CTI tidak tersedia (${cti.error})`));
+            panel.append(this.node('div', 'det-cti-error', `Vareon CTI tidak tersedia (${cti.error})`));
             host.append(panel);
             return;
         }
 
-        const iocs = Array.isArray(cti.iocs) ? cti.iocs : [];
-        if (iocs.length) {
+        const notable = iocs.filter((item) => item && item.status !== 'not_found');
+        const notFound = iocs.filter((item) => item && item.status === 'not_found');
+
+        if (notable.length) {
             const list = this.node('ul', 'det-intel-list');
-            iocs.forEach((item) => {
-                const row = this.node('li', 'det-intel-item');
+            notable.forEach((item) => {
+                const st = this.intelStatusMeta(item.status, item.data);
+                const row = this.node('li', `det-intel-item${item.status === 'found' ? ' is-hit' : ''}`);
                 const rowHead = this.node('div', 'det-intel-head');
                 const kind = String(item.ioc_type || 'ioc').toUpperCase();
                 const val = String(item.value || '');
                 rowHead.append(
-                    this.node('strong', 'det-intel-role', `${kind} · ${item.role || 'context'}`),
+                    this.node('span', `det-intel-pill ${st.cls}`, st.label),
+                    this.node('span', 'det-ioc-kind', kind),
+                    this.node('strong', 'det-intel-role', item.role || 'context'),
                     this.node('code', 'det-quote det-intel-hash', val || '—'),
                 );
                 if (val) rowHead.append(this.copyButton(val, kind, 'Copy'));
                 row.append(rowHead);
-                row.append(this.node('p', 'det-text det-intel-res', `${item.source || 'Vareon'}: ${item.status || 'unknown'}, ${item.summary || ''}`));
+
                 const data = item.data || {};
-                if (Array.isArray(data.sources) && data.sources.length) {
-                    const articleText = data.sources
-                        .map((s) => [s.source_name, s.context].filter(Boolean).join(' — '))
-                        .filter(Boolean)
-                        .join(' | ');
-                    if (articleText) {
-                        row.append(this.node('p', 'page-note', `CTI articles: ${articleText}`));
-                    }
+                if (item.status === 'clean' && data.state === 'allowlisted') {
+                    const reason = data.suppression_reason || 'allowlisted';
+                    row.append(this.node(
+                        'p',
+                        'det-text det-intel-res is-muted',
+                        `Listed on Vareon infrastructure allowlist (${reason}). Still verify host authorization.`,
+                    ));
+                } else if (item.summary) {
+                    row.append(this.node('p', 'det-text det-intel-res', String(item.summary)));
                 }
+                this.renderVareonMetadata(row, data);
                 list.append(row);
             });
             panel.append(list);
-        } else {
+        } else if (!notFound.length) {
             panel.append(this.node('p', 'page-note det-panel-empty', 'No additional external IOCs were checked in Vareon.'));
+        }
+
+        if (notFound.length) {
+            const details = document.createElement('details');
+            details.className = 'det-cti-notfound';
+            const summary = document.createElement('summary');
+            summary.append(
+                this.node('span', null, `Not found in Vareon (${notFound.length}) — click to inspect`),
+                this.node('span', 'det-cti-notfound-preview', notFound.map((x) => x.value || '').filter(Boolean).join(' · ')),
+            );
+            details.append(summary);
+            const ul = this.node('ul', 'det-cti-notfound-list');
+            notFound.forEach((item) => {
+                const li = this.node('li', 'det-cti-notfound-row');
+                const kind = String(item.ioc_type || 'ioc').toUpperCase();
+                const val = String(item.value || '');
+                li.append(
+                    this.node('span', 'det-ioc-kind', kind),
+                    this.node('code', 'det-quote', val || '—'),
+                    this.node('span', 'det-ioc-source', item.role || 'context'),
+                );
+                if (val) li.append(this.copyButton(val, kind, 'Copy'));
+                ul.append(li);
+            });
+            details.append(ul);
+            panel.append(details);
         }
 
         const tech = cti.technique;
         if (tech && Array.isArray(tech.countermeasures) && tech.countermeasures.length) {
-            const names = tech.countermeasures
-                .map((c) => [c.id, c.name].filter(Boolean).join(' '))
-                .filter(Boolean)
-                .join(', ');
-            if (names) {
-                panel.append(this.node('p', 'page-note det-panel-foot', `D3FEND (${tech.technique_id || ''}): ${names}`));
+            const box = this.node('div', 'det-d3fend-box');
+            const dHead = this.node('div', 'det-d3fend-head');
+            dHead.append(this.node('strong', null, 'MITRE D3FEND Countermeasures'));
+            const techLabel = [tech.technique_id, tech.name].filter(Boolean).join(' · ');
+            if (techLabel) dHead.append(this.node('span', 'det-intel-pill is-accent', techLabel));
+            if (tech.tactic) dHead.append(this.node('span', 'det-panel-sub', String(tech.tactic)));
+            const dChips = this.node('div', 'det-d3fend-chips');
+            tech.countermeasures.forEach((c) => {
+                if (!c || (!c.id && !c.name)) return;
+                const chip = this.node('span', 'det-d3fend-chip');
+                if (c.id) chip.append(this.node('code', null, String(c.id)));
+                if (c.name) chip.append(document.createTextNode(String(c.name)));
+                dChips.append(chip);
+            });
+            if (dChips.childElementCount) {
+                box.append(dHead, dChips);
+                panel.append(box);
             }
         }
         host.append(panel);
@@ -808,7 +1010,9 @@ class DetectionDetail {
     renderIntel(host, finding) {
         const list = this.node('ul', 'det-intel-list');
         finding.intel.forEach((item) => {
-            const row = this.node('li', 'det-intel-item');
+            const results = Array.isArray(item.results) ? item.results : [];
+            const hasHit = results.some((r) => r && r.status === 'found');
+            const row = this.node('li', `det-intel-item${hasHit ? ' is-hit' : ''}`);
             if (item.error) {
                 row.append(this.node('p', 'det-text', 'Intel tidak tersedia'));
                 list.append(row);
@@ -822,9 +1026,24 @@ class DetectionDetail {
             );
             if (fullHash) head.append(this.copyButton(fullHash, 'SHA-256', 'Copy'));
             row.append(head);
-            (item.results || []).forEach((result) => {
-                row.append(this.node('p', 'det-text det-intel-res', `${result.source}: ${result.status}, ${result.summary}`));
+
+            const sourcesWrap = this.node('div', 'det-hash-sources');
+            results.forEach((result) => {
+                if (!result) return;
+                const st = this.intelStatusMeta(result.status, result.data);
+                const sr = this.node('div', 'det-hash-source-row');
+                const muted = result.status === 'not_found' || result.status === 'skipped';
+                sr.append(
+                    this.node('span', 'det-hash-source-name', result.source || 'Source'),
+                    this.node('span', `det-intel-pill ${st.cls}`, st.label),
+                    this.node('span', `det-hash-source-summary${muted ? ' is-muted' : ''}`, result.summary || ''),
+                );
+                sourcesWrap.append(sr);
+                if (result.source === 'Vareon' && result.status === 'found' && result.data) {
+                    this.renderVareonMetadata(sourcesWrap, result.data);
+                }
             });
+            row.append(sourcesWrap);
             list.append(row);
         });
         host.append(list);

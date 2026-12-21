@@ -183,6 +183,7 @@ def build_runner(server: Any) -> TriageRunner:
         DEFAULT_TRACE_CHARS,
     )
     from ..core.config_storage import get_section
+    from ..db.engine import get_engine
     from ..integrations.intel.service import get_intel_service
     from ..llm.registry import get_active_provider
     from ..mcp.client import MCPToolClient
@@ -205,6 +206,7 @@ def build_runner(server: Any) -> TriageRunner:
         hide_analyst_decisions=os.getenv("SAMIGPT_TRIAGE_SHOW_ANALYST") != "1",
         mask_emails=os.getenv("SAMIGPT_TRIAGE_MASK_EMAILS") != "0",
         intel=get_intel_service(),  # None without a key: triage then runs exactly as before
+        fleet_engine=get_engine,
     )
 
 

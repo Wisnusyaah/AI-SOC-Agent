@@ -193,6 +193,49 @@ _CTI_TOOL_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "required": ["query"],
         },
     },
+    "vareon_ransomware_victims": {
+        "description": "Query ransomware leak-site victims tracked in Vareon by group, country, industry, or date range.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "group": {"type": "string", "description": "Optional ransomware group name (e.g. LockBit, Akira, RansomHub)"},
+                "country": {"type": "string", "description": "Optional country code or name (e.g. ID, SG, AU, Indonesia)"},
+                "industry": {"type": "string", "description": "Optional industry sector (e.g. Finance, Healthcare, Manufacturing)"},
+                "date_start": {"type": "string", "description": "Optional start date (YYYY-MM-DD)"},
+                "date_end": {"type": "string", "description": "Optional end date (YYYY-MM-DD)"},
+                "limit": {"type": "integer", "description": "Max victims to return (default 15, max 50)"},
+            },
+            "required": [],
+        },
+    },
+    "vareon_threat_briefing": {
+        "description": "Get active threat mention spikes (early warning z-score anomalies) and recent campaign clusters from Vareon for SOC briefings.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "description": "Campaign cluster lookback window in days (1-90, default 14)"},
+                "lookback_days": {"type": "integer", "description": "Spike baseline lookback window in days (14-90, default 30)"},
+                "z_threshold": {"type": "number", "description": "Z-score threshold for spike detection (1.5-4.0, default 2.0)"},
+                "min_cluster_size": {"type": "integer", "description": "Minimum articles per campaign cluster (2-50, default 2)"},
+            },
+            "required": [],
+        },
+    },
+    "vareon_crossref": {
+        "description": "Cross-reference a CVE ID or Threat Actor against client PIRs, curated articles, and linked entities in Vareon.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["cve", "threat_actor"],
+                    "description": "Whether to cross-reference a CVE ('cve') or a Threat Actor ('threat_actor')",
+                },
+                "target": {"type": "string", "description": "CVE identifier (e.g. CVE-2024-3400) or Threat Actor name (e.g. APT28)"},
+            },
+            "required": ["kind", "target"],
+        },
+    },
 }
 
 
@@ -425,6 +468,27 @@ class SamiGPTMCPServer:
                 "vareon_search_articles": lambda: tools_cti.vareon_search_articles(
                     query=args["query"],
                     limit=int(args.get("limit") or 5),
+                    client=cti,
+                ),
+                "vareon_ransomware_victims": lambda: tools_cti.vareon_ransomware_victims(
+                    group=args.get("group"),
+                    country=args.get("country"),
+                    industry=args.get("industry"),
+                    date_start=args.get("date_start"),
+                    date_end=args.get("date_end"),
+                    limit=int(args.get("limit") or 15),
+                    client=cti,
+                ),
+                "vareon_threat_briefing": lambda: tools_cti.vareon_threat_briefing(
+                    days=int(args.get("days") or 14),
+                    lookback_days=int(args.get("lookback_days") or 30),
+                    z_threshold=float(args.get("z_threshold") or 2.0),
+                    min_cluster_size=int(args.get("min_cluster_size") or 2),
+                    client=cti,
+                ),
+                "vareon_crossref": lambda: tools_cti.vareon_crossref(
+                    kind=args["kind"],
+                    target=args["target"],
                     client=cti,
                 ),
             })

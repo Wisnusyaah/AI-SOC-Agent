@@ -603,3 +603,160 @@ def test_incident_report_includes_vareon_cti_table_and_material_only_for_hits():
     miss_finding = {**FINDING, "cti": {"source": "Vareon", "iocs": [cti_payload["iocs"][1]], "technique": None}}
     doc_miss = build_document(Incident([item(1, finding=miss_finding)]), NARRATIVE, refreshed=True, tz=WIB)
     assert not any(t["head"][0] == "Tipe IOC" for t in tables(doc_miss, "4.1.2"))
+
+
+# -- Upgrade #3: allowlisted distinction, concise <cti_data>, and 3 new MCP tools ----
+def test_vareon_allowlisted_ioc_returns_clean_status_not_malicious_hit():
+    http = FakeHttp(FakeResponse(200, _vareon_ioc(
+        value="cdn.example.net",
+        ioc_type="domain",
+        state="allowlisted",
+        suppression_reason="shared_cdn_infrastructure",
+    )))
+    src = Vareon(BASE, PAT, http=http)
+    res = src.check_ioc("domain", "cdn.example.net")
+    assert res.status == "clean"
+    assert res.data["state"] == "allowlisted"
+    assert res.data["suppression_reason"] == "shared_cdn_infrastructure"
+    assert "allowlisted" in res.summary
+
+    # Allowlisted IOC must NEVER trigger hit=True or enter cti_seen (never counts as proof of authorization)
+    clock = Clock()
+    http2 = FakeHttp(
+        FakeResponse(200, {"iocs": [], "total": 0}),  # url lookup -> not found
+        FakeResponse(200, _vareon_ioc(
+            value="cdn.example.net",
+            ioc_type="domain",
+            state="allowlisted",
+            suppression_reason="shared_cdn_infrastructure",
+        )),
+    )
+    vareon2 = Vareon(BASE, PAT, http=http2)
+    service = IntelService([vareon2], IntelCache(now=clock), vareon=vareon2, cti_cache=CtiCache(now=clock))
+    enr = asyncio.run(enrich(service, {"cmdline": "curl https://cdn.example.net/health"}))
+    assert enr.hit is False and enr.cti_hit is False and enr.cti_seen == ""
+    assert "allowlisted in Vareon (shared_cdn_infrastructure)" in enr.cti_block
+    assert "not found in Vareon (1): url https://cdn.example.net/health" in enr.cti_block
+
+
+def test_render_cti_block_groups_not_found_concisely_while_keeping_hits_and_allowlisted():
+    record = {
+        "source": "Vareon",
+        "iocs": [
+            {
+                "ioc_type": "ip",
+                "value": "185.220.101.45",
+                "role": "decoded cmdline",
+                "source": "Vareon",
+                "status": "found",
+                "summary": "conf 88 (high); TA: APT28",
+                "data": {"sources": [{"source_name": "DFIR Report", "context": "Active APT28 C2"}]},
+            },
+            {
+                "ioc_type": "domain",
+                "value": "cdn.example.net",
+                "role": "NGSIEM DomainName",
+                "source": "Vareon",
+                "status": "clean",
+                "summary": "allowlisted in Vareon (shared_cdn)",
+                "data": {"state": "allowlisted"},
+            },
+            {"ioc_type": "ip", "value": "93.184.216.34", "role": "NGSIEM", "source": "Vareon", "status": "not_found", "summary": "not found", "data": {}},
+            {"ioc_type": "domain", "value": "metrics.example.org", "role": "cmdline", "source": "Vareon", "status": "not_found", "summary": "not found", "data": {}},
+        ],
+        "technique": {"technique_id": "T1059.001", "countermeasures": [{"id": "D3-PSA", "name": "Process Spawn Analysis"}]},
+    }
+    block = render_cti_block(record)
+    assert "ip 185.220.101.45  (decoded cmdline)" in block
+    assert "Vareon articles: Active APT28 C2" in block
+    assert "domain cdn.example.net  (NGSIEM DomainName)" in block
+    assert "allowlisted in Vareon (shared_cdn)" in block
+    assert "not found in Vareon (2): ip 93.184.216.34, domain metrics.example.org" in block
+    assert "D3-PSA Process Spawn Analysis" in block
+
+
+def test_mcp_server_new_vareon_tools_ransomware_briefing_crossref_and_triage_isolation():
+    http = FakeHttp(
+        # 1. vareon_ransomware_victims
+        FakeResponse(200, {
+            "total": 1,
+            "victims": [{
+                "victim": "Acme Corp",
+                "group": "LockBit",
+                "country": "ID",
+                "industry": "Finance",
+                "website": "acme.example.id",
+                "discovered": "2026-12-20",
+            }],
+        }),
+        # 2. vareon_threat_briefing -> spikes + recent clusters
+        FakeResponse(200, {"spikes": [{"entity": "APT28", "z_score": 3.2}]}),
+        FakeResponse(200, {"clusters": [{"id": 12, "title": "APAC Edge Exploit Wave", "size": 5}]}),
+        # 3. vareon_crossref (cve)
+        FakeResponse(200, {"cve_id": "CVE-2024-3400", "pirs": [{"id": 1, "title": "Edge Appliances"}], "articles": []}),
+        # 4. vareon_crossref (threat_actor)
+        FakeResponse(200, {"actor": "APT28", "cves": ["CVE-2023-23397"], "pirs": []}),
+        # 5. vareon_threat_briefing partial resilience (spikes fails, clusters succeeds)
+        FakeResponse(503, {"detail": "busy"}),
+        FakeResponse(200, {"clusters": [{"id": 13, "title": "Ransomware Surge", "size": 3}]}),
+    )
+    cti_client = VareonClient(BASE, PAT, http=http)
+    server = SamiGPTMCPServer(edr_client=None, cti_client=cti_client)
+    vareon_tools = [t for t in server.tools if t.startswith("vareon_")]
+    assert len(vareon_tools) == 10
+    for name in ("vareon_ransomware_victims", "vareon_threat_briefing", "vareon_crossref"):
+        assert name in server.tools
+        assert name not in TRIAGE_TOOLS
+
+    r_vic = asyncio.run(server.handle_request({
+        "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+        "params": {"name": "vareon_ransomware_victims", "arguments": {"country": "ID", "limit": 5}},
+    }))
+    p_vic = json.loads(r_vic["result"]["content"][0]["text"])
+    assert p_vic["success"] is True and p_vic["count"] == 1 and p_vic["victims"][0]["group"] == "LockBit"
+
+    r_brf = asyncio.run(server.handle_request({
+        "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+        "params": {"name": "vareon_threat_briefing", "arguments": {"days": 7, "lookback_days": 30}},
+    }))
+    p_brf = json.loads(r_brf["result"]["content"][0]["text"])
+    assert p_brf["success"] is True and p_brf["partial_errors"] is None
+    assert p_brf["spikes"]["spikes"][0]["entity"] == "APT28"
+    assert p_brf["clusters"]["clusters"][0]["id"] == 12
+
+    r_cve = asyncio.run(server.handle_request({
+        "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+        "params": {"name": "vareon_crossref", "arguments": {"kind": "cve", "target": "CVE-2024-3400"}},
+    }))
+    p_cve = json.loads(r_cve["result"]["content"][0]["text"])
+    assert p_cve["success"] is True and p_cve["found"] is True and p_cve["kind"] == "cve"
+
+    r_ta = asyncio.run(server.handle_request({
+        "jsonrpc": "2.0", "id": 13, "method": "tools/call",
+        "params": {"name": "vareon_crossref", "arguments": {"kind": "threat_actor", "target": "APT28"}},
+    }))
+    p_ta = json.loads(r_ta["result"]["content"][0]["text"])
+    assert p_ta["success"] is True and p_ta["found"] is True and p_ta["kind"] == "threat_actor"
+
+    # Partial failure in threat briefing still returns healthy half
+    r_part = asyncio.run(server.handle_request({
+        "jsonrpc": "2.0", "id": 14, "method": "tools/call",
+        "params": {"name": "vareon_threat_briefing", "arguments": {}},
+    }))
+    p_part = json.loads(r_part["result"]["content"][0]["text"])
+    assert p_part["success"] is True and p_part["spikes"] is None and p_part["clusters"]["clusters"][0]["id"] == 13
+    assert "spikes" in p_part["partial_errors"]
+
+    # GuardedToolClient MUST still block every new tool
+    class _Inner:
+        async def list_tools(self):
+            return list(server.tools.values())
+
+        async def call_tool(self, name, arguments=None):
+            raise AssertionError("GuardedToolClient must never call blocked Vareon tools")
+
+    guarded = GuardedToolClient(_Inner(), TRIAGE_TOOLS, Redactor(True, True))
+    assert asyncio.run(guarded.list_tools()) == []
+    for blocked_name in ("vareon_ransomware_victims", "vareon_threat_briefing", "vareon_crossref"):
+        denied = json.loads(asyncio.run(guarded.call_tool(blocked_name, {})))
+        assert "error" in denied and blocked_name in guarded.blocked

@@ -573,7 +573,7 @@ def _mcp_vareon_stats() -> Dict[str, Any]:
             vareon_tools = [t for t in tools if isinstance(t, str) and t.startswith("vareon_")]
             tool_count = len(vareon_tools)
         else:
-            tool_count = 7 if cti_active else 0
+            tool_count = 10 if cti_active else 0
         return {"active": cti_active, "tools": tool_count}
     except Exception:  # noqa: BLE001
         return {"active": False, "tools": 0}
@@ -673,7 +673,7 @@ def _run_vareon_check() -> Dict[str, Any]:
     p_mcp = {
         "id": "mcp",
         "name": "Sessions Chat MCP Tools",
-        "endpoint": "vareon_lookup_ioc, hunt_pack, cve, entities...",
+        "endpoint": "lookup_ioc, hunt_pack, cve, briefing, ransomware, crossref...",
         "ok": mcp_stats["active"],
         "status": "Active" if mcp_stats["active"] else "Idle",
         "latency_ms": None,

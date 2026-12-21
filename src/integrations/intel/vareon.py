@@ -111,7 +111,15 @@ def _extract_sources(raw_sources: Any) -> List[Dict[str, Any]]:
 def summarize_ioc_detail(detail: Dict[str, Any]) -> SourceResult:
     """Turn a Vareon ``GET /api/iocs/{type}/{value}`` JSON payload into a sanitized ``SourceResult``."""
     state = clean_text(detail.get("state") or "active", 20).lower()
-    if state in ("revoked", "allowlisted") or detail.get("auto_suppressed") is True:
+    if state == "allowlisted":
+        reason = clean_text(detail.get("suppression_reason") or "allowlisted", 60)
+        return SourceResult(
+            "Vareon",
+            "clean",
+            f"allowlisted in Vareon ({reason})",
+            {"state": "allowlisted", "suppression_reason": reason},
+        )
+    if state == "revoked" or detail.get("auto_suppressed") is True:
         reason = clean_text(detail.get("suppression_reason") or state, 50)
         return SourceResult("Vareon", "not_found", f"suppressed/revoked ({reason})", {"state": state})
 
@@ -407,6 +415,71 @@ class VareonClient:
         if query and query.strip():
             params["search"] = query.strip()
         return self._get("/api/articles", params=params, timeout=timeout)
+
+    def get_ransomware_victims(
+        self,
+        *,
+        group: Optional[str] = None,
+        country: Optional[str] = None,
+        industry: Optional[str] = None,
+        date_start: Optional[str] = None,
+        date_end: Optional[str] = None,
+        limit: int = 15,
+        timeout: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        params: Dict[str, Any] = {"page": 1, "page_size": max(1, min(int(limit), 50))}
+        for key, raw in (
+            ("group", group),
+            ("country", country),
+            ("industry", industry),
+            ("date_start", date_start),
+            ("date_end", date_end),
+        ):
+            if isinstance(raw, str) and raw.strip():
+                params[key] = raw.strip()
+        return self._get("/api/ransomware/victims", params=params, timeout=timeout)
+
+    def get_spikes(
+        self,
+        *,
+        lookback_days: int = 30,
+        z_threshold: float = 2.0,
+        timeout: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        days = max(14, min(int(lookback_days), 90))
+        threshold = max(1.5, min(float(z_threshold), 4.0))
+        return self._get(
+            "/api/spikes",
+            params={"lookback_days": days, "z_threshold": round(threshold, 2)},
+            timeout=timeout,
+        )
+
+    def get_recent_clusters(
+        self,
+        *,
+        days: int = 14,
+        min_size: int = 2,
+        timeout: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        window = max(1, min(int(days), 90))
+        size = max(2, min(int(min_size), 50))
+        return self._get(
+            "/api/clusters/recent",
+            params={"days": window, "min_size": size},
+            timeout=timeout,
+        )
+
+    def crossref_cve(self, cve_id: str, *, timeout: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        clean_id = (cve_id or "").strip().upper()
+        if not _CVE_ID_RE.match(clean_id):
+            raise ValueError(f"Invalid CVE ID: {cve_id!r}")
+        return self._get(f"/api/crossref/cve/{quote(clean_id, safe='')}", timeout=timeout, allow_404=True)
+
+    def crossref_ta(self, actor_name: str, *, timeout: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        clean_name = clean_text(actor_name or "", 100)
+        if not clean_name:
+            raise ValueError("actor_name must not be empty")
+        return self._get(f"/api/crossref/ta/{quote(clean_name, safe='')}", timeout=timeout, allow_404=True)
 
     def check_connection(self, *, timeout: float = 10.0) -> Dict[str, Any]:
         """Probe reachability and PAT authentication via ``GET /api/iocs?page_size=1``.

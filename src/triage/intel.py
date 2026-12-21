@@ -175,6 +175,7 @@ def iocs_from_context(
     ngsiem: Optional[Dict[str, Any]] = None,
     *,
     exclude_hashes: Collection[str] = (),
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
     limit: int = MAX_CTI_IOCS,
 ) -> List[Tuple[str, str, str]]:
     """Extract deduplicated ``(ioc_type, value, role)`` from alert metadata, command line, and NGSIEM telemetry.
@@ -266,17 +267,23 @@ def iocs_from_context(
                 if isinstance(val, str) and val.strip():
                     add(kind, val, f"NGSIEM {field_name}")
 
-    # 3. Embedded URLs, public IPs, external domains, and hashes in command line
-    cmdline = alert.get("cmdline")
-    if isinstance(cmdline, str) and cmdline.strip():
-        for match in _URL_FIND.findall(cmdline):
-            add("url", match, "cmdline")
-        for match in _IP4_FIND.findall(cmdline):
-            add("ip", match, "cmdline")
-        for match in _DOMAIN_FIND.findall(cmdline):
-            add("domain", match, "cmdline")
-        for match in _SHA256_FIND.findall(cmdline):
-            add("sha256", match, "cmdline")
+    # 3. Embedded URLs, public IPs, external domains, and hashes in command line & decoded payloads
+    def scan_text(text: Any, role: str) -> None:
+        if not isinstance(text, str) or not text.strip():
+            return
+        for match in _URL_FIND.findall(text):
+            add("url", match, role)
+        for match in _IP4_FIND.findall(text):
+            add("ip", match, role)
+        for match in _DOMAIN_FIND.findall(text):
+            add("domain", match, role)
+        for match in _SHA256_FIND.findall(text):
+            add("sha256", match, role)
+
+    scan_text(alert.get("cmdline"), "cmdline")
+    for item in decoded_artifacts or ():
+        if isinstance(item, dict):
+            scan_text(item.get("decoded"), "decoded cmdline")
 
     return refs[:limit]
 
@@ -301,7 +308,11 @@ def render_block(items: Sequence[HashIntel]) -> str:
 
 
 def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLOCK_CHARS) -> str:
-    """Render sanitized Vareon multi-IOC and D3FEND context inside ``<cti_data>`` with a hard char cap."""
+    """Render sanitized Vareon multi-IOC and D3FEND context inside ``<cti_data>`` with a hard char cap.
+
+    Malicious hits, allowlisted entries, errors, and skipped checks are shown in full detail; ``not_found``
+    IOCs are grouped into a single concise line to reduce prompt noise while preserving lookup coverage.
+    """
     iocs = cti_record.get("iocs") if isinstance(cti_record, dict) else None
     technique = cti_record.get("technique") if isinstance(cti_record, dict) else None
     has_iocs = isinstance(iocs, list) and bool(iocs)
@@ -310,6 +321,7 @@ def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLO
         return ""
 
     lines: List[str] = ["<cti_data>"]
+    not_found_items: List[str] = []
     if has_iocs:
         for entry in iocs:
             if not isinstance(entry, dict):
@@ -320,6 +332,10 @@ def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLO
             source = clean_text(entry.get("source") or "Vareon", 20)
             status = str(entry.get("status") or "")
             summary = clean_text(entry.get("summary") or "", 120)
+            if status == "not_found":
+                if val:
+                    not_found_items.append(f"{kind} {val}")
+                continue
             lines.append(f"{kind} {val}  ({role})")
             if status == "skipped":
                 lines.append(f"  {source}: not checked ({summary})")
@@ -338,6 +354,8 @@ def render_cti_block(cti_record: Dict[str, Any], *, max_chars: int = MAX_CTI_BLO
                     ]
                     if titles:
                         lines.append(f"  {source} articles: " + "; ".join(titles))
+        if not_found_items:
+            lines.append(f"not found in Vareon ({len(not_found_items)}): " + ", ".join(not_found_items))
 
     if has_tech:
         tid = clean_text(technique.get("technique_id") or "", 20)
@@ -387,6 +405,7 @@ async def enrich(
     detection: Optional[Dict[str, Any]] = None,
     *,
     ngsiem: Optional[Dict[str, Any]] = None,
+    decoded_artifacts: Sequence[Dict[str, str]] = (),
 ) -> Enrichment:
     """Look up the alert's hashes and (when Vareon is configured) multi-IOC CTI context. Never raises."""
     if service is None:
@@ -423,7 +442,11 @@ async def enrich(
 
     if has_cti:
         extra_refs = iocs_from_context(
-            alert, detection, ngsiem, exclude_hashes=[sha for sha, _ in refs]
+            alert,
+            detection,
+            ngsiem,
+            exclude_hashes=[sha for sha, _ in refs],
+            decoded_artifacts=decoded_artifacts,
         )
         technique_id = technique_id_from_alert(alert)
         if extra_refs or technique_id:

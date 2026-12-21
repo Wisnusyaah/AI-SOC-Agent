@@ -193,3 +193,130 @@ def vareon_search_articles(query: str, *, limit: int = 5, client: VareonClient) 
         "total": body.get("total") if isinstance(body, dict) else None,
         "articles": _trim(compact, 500),
     }
+
+
+def vareon_ransomware_victims(
+    *,
+    group: Optional[str] = None,
+    country: Optional[str] = None,
+    industry: Optional[str] = None,
+    date_start: Optional[str] = None,
+    date_end: Optional[str] = None,
+    limit: int = 15,
+    client: VareonClient,
+) -> Dict[str, Any]:
+    """Query Vareon ransomware leak-site victims filtered by group, country, industry, or date range."""
+    body = _call_safe(
+        "vareon_ransomware_victims",
+        lambda: client.get_ransomware_victims(
+            group=group,
+            country=country,
+            industry=industry,
+            date_start=date_start,
+            date_end=date_end,
+            limit=limit,
+        ),
+    )
+    raw_items = None
+    if isinstance(body, dict):
+        raw_items = body.get("victims") or body.get("items") or body.get("results") or []
+    elif isinstance(body, list):
+        raw_items = body
+    else:
+        raw_items = []
+    compact = []
+    for item in (raw_items if isinstance(raw_items, list) else [])[:30]:
+        if not isinstance(item, dict):
+            continue
+        compact.append({
+            "victim": item.get("victim") or item.get("name") or item.get("post_title"),
+            "group": item.get("group") or item.get("group_name"),
+            "country": item.get("country"),
+            "industry": item.get("industry") or item.get("activity"),
+            "website": item.get("website") or item.get("domain"),
+            "discovered": item.get("discovered") or item.get("published") or item.get("posted_on"),
+        })
+    return {
+        "success": True,
+        "count": len(compact),
+        "total": body.get("total") if isinstance(body, dict) else len(compact),
+        "victims": _trim(compact, 300),
+    }
+
+
+def vareon_threat_briefing(
+    *,
+    days: int = 14,
+    lookback_days: int = 30,
+    z_threshold: float = 2.0,
+    min_cluster_size: int = 2,
+    client: VareonClient,
+) -> Dict[str, Any]:
+    """Fetch active threat spikes (z-score anomalies) and recent campaign clusters for SOC briefings."""
+    spikes = None
+    clusters = None
+    errors: Dict[str, str] = {}
+    try:
+        spikes = _call_safe(
+            "vareon_threat_briefing(spikes)",
+            lambda: client.get_spikes(lookback_days=lookback_days, z_threshold=z_threshold),
+        )
+    except IntegrationError as exc:
+        errors["spikes"] = str(exc)
+    try:
+        clusters = _call_safe(
+            "vareon_threat_briefing(clusters)",
+            lambda: client.get_recent_clusters(days=days, min_size=min_cluster_size),
+        )
+    except IntegrationError as exc:
+        errors["clusters"] = str(exc)
+    if spikes is None and clusters is None:
+        raise IntegrationError("; ".join(errors.values()) or "vareon_threat_briefing: Vareon request failed")
+    return {
+        "success": True,
+        "window_days": max(1, min(int(days), 90)),
+        "lookback_days": max(14, min(int(lookback_days), 90)),
+        "spikes": _trim(spikes, 500) if spikes is not None else None,
+        "clusters": _trim(clusters, 500) if clusters is not None else None,
+        "partial_errors": errors or None,
+    }
+
+
+def vareon_crossref(
+    kind: str,
+    target: str,
+    *,
+    client: VareonClient,
+) -> Dict[str, Any]:
+    """Cross-reference a CVE ID or Threat Actor name against client PIRs, articles, and related entities."""
+    norm_kind = (kind or "").strip().lower()
+    if norm_kind in ("ta", "actor", "threat-actor", "threat_actor"):
+        norm_kind = "threat_actor"
+    if norm_kind not in ("cve", "threat_actor"):
+        raise IntegrationError("vareon_crossref: kind must be 'cve' or 'threat_actor'")
+    clean_target = (target or "").strip()
+    if not clean_target:
+        raise IntegrationError("vareon_crossref: target must not be empty")
+
+    if norm_kind == "cve":
+        body = _call_safe("vareon_crossref", lambda: client.crossref_cve(clean_target))
+        display_target = clean_target.upper()
+    else:
+        body = _call_safe("vareon_crossref", lambda: client.crossref_ta(clean_target))
+        display_target = clean_target
+
+    if body is None:
+        return {
+            "success": True,
+            "found": False,
+            "kind": norm_kind,
+            "target": display_target,
+            "message": f"No Vareon cross-reference data found for {display_target}.",
+        }
+    return {
+        "success": True,
+        "found": True,
+        "kind": norm_kind,
+        "target": display_target,
+        "crossref": _trim(body, 600),
+    }

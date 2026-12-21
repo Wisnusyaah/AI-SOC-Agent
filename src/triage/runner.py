@@ -8,6 +8,7 @@ what it was given (see ``scoring``). The prompt is assembled in ``prompt``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -16,15 +17,20 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from ..core.logging import get_logger
 from ..integrations.edr.falcon.ngsiem_query import validate_ngsiem_query
+from .decoder import decode_commands, decoded_seen_json, render_decoded_block
+from .fleet import fleet_blast_radius, render_fleet_block
 from .guard import TRIAGE_TOOLS, GuardedToolClient
 from .intel import enrich, hit_source_quotes, with_intel_check
 from .ngsiem import (
     MAX_NGSIEM_WINDOW_HOURS,
-    build_ngsiem_query_repair_prompt,
     NGSIEM_QUERY_PLANNER_SYSTEM_PROMPT,
     build_ngsiem_query_prompt,
+    build_ngsiem_query_repair_prompt,
     build_ngsiem_window,
+    distill_ngsiem_events,
+    format_ngsiem_for_prompt,
     parse_ngsiem_query_plan,
+    prioritize_ngsiem_events,
     validate_ngsiem_max_window_hours,
 )
 from .prompt import alert_for_prompt, build_prompt, build_system_prompt, output_instructions
@@ -189,6 +195,7 @@ class TriageRunner:
         mask_emails: bool = True,
         intel: Any = None,
         ngsiem_max_window_hours: int = MAX_NGSIEM_WINDOW_HOURS,
+        fleet_engine: Any = None,
     ) -> None:
         validate_ngsiem_max_window_hours(ngsiem_max_window_hours)
         self.provider = provider
@@ -204,6 +211,7 @@ class TriageRunner:
         self.request_timeout_seconds = request_timeout_seconds
         self.repair_attempts = repair_attempts
         self.ngsiem_max_window_hours = ngsiem_max_window_hours
+        self.fleet_engine = fleet_engine
 
     def _options(self, system_prompt: str, client: Any = None) -> Dict[str, Any]:
         return {
@@ -507,8 +515,10 @@ class TriageRunner:
             "events_truncated": False,
         }
         redacted = redactor.tool_result(record)
-        for event in events[:100]:
-            candidate = {**redacted, "events": [*redacted["events"], redactor.tool_result(event)]}
+        prioritized = prioritize_ngsiem_events(events[:100])
+        redacted_pool = [redactor.tool_result(event) for event in prioritized]
+        for event in redacted_pool:
+            candidate = {**redacted, "events": [*redacted["events"], event]}
             if len(json.dumps(candidate, ensure_ascii=False, default=str)) > MAX_NGSIEM_CONTEXT_CHARS:
                 record["events_truncated"] = True
                 break
@@ -520,7 +530,8 @@ class TriageRunner:
             more_events = False
         if len(events) >= 100 or len(events) > len(redacted["events"]) or more_events:
             redacted["events_truncated"] = True
-        text = json.dumps(redacted, ensure_ascii=False, default=str)
+        distilled = distill_ngsiem_events(redacted_pool)
+        text = format_ngsiem_for_prompt(redacted, distilled, max_chars=MAX_NGSIEM_CONTEXT_CHARS)
         return redacted, text, traces, planner_usage
 
     @staticmethod
@@ -580,12 +591,35 @@ class TriageRunner:
             prefetched.extend(ngsiem_trace)
 
         skill = select_skill(skills, alert)
+        decoded_artifacts = decode_commands(alert, detection, ngsiem)
+        decoded_block = render_decoded_block(decoded_artifacts)
+        fleet_ctx: Optional[Dict[str, Any]] = None
+        if self.fleet_engine is not None:
+            try:
+                engine = self.fleet_engine() if callable(self.fleet_engine) else self.fleet_engine
+                fleet_ctx = await asyncio.to_thread(fleet_blast_radius, engine, detection, alert)
+            except Exception as exc:  # noqa: BLE001 - optional enrichment never fails triage
+                logger.debug("Fleet context lookup skipped: %s", type(exc).__name__)
+        fleet_block = render_fleet_block(fleet_ctx)
         # Plain code, before the model: it gets no tool for this, so an alert cannot make it send anything out.
-        enrichment = await enrich(self.intel, alert, detection, ngsiem=ngsiem)
+        enrichment = await enrich(
+            self.intel,
+            alert,
+            detection,
+            ngsiem=ngsiem,
+            decoded_artifacts=decoded_artifacts,
+        )
         skill = with_intel_check(skill, enrichment.hit)
         system_prompt = build_system_prompt(soul, skill)
         prompt = redactor.text(build_prompt(
-            detection, detail_text, host_text, enrichment.block, ngsiem_text=ngsiem_text, cti_text=enrichment.cti_block
+            detection,
+            detail_text,
+            host_text,
+            enrichment.block,
+            ngsiem_text=ngsiem_text,
+            cti_text=enrichment.cti_block,
+            decoded_text=decoded_block,
+            fleet_text=fleet_block,
         ))
         result = await self.provider.complete(prompt, **self._options(system_prompt, client))
         if not result.success:
@@ -627,8 +661,16 @@ class TriageRunner:
         if enrichment.cti_seen:
             seen.append(redactor.text(enrichment.cti_seen))
             seen.extend(redactor.text(entry) for entry in hit_source_quotes(enrichment.cti_seen))
+        if ngsiem:
+            seen.append(json.dumps(ngsiem, ensure_ascii=False, default=str))
         if ngsiem_text:
-            seen.append(ngsiem_text)
+            first_line = ngsiem_text.splitlines()[0].strip()
+            if first_line.startswith('{"distilled_telemetry"'):
+                seen.append(first_line)
+        if decoded_artifacts:
+            seen.append(redactor.text(decoded_seen_json(decoded_artifacts)))
+        if fleet_ctx:
+            seen.append(redactor.text(json.dumps(fleet_ctx, ensure_ascii=False)))
         return RunOutcome(
             verdict=verdict,
             score=score(verdict.verdict, verdict.checks, verdict.extra_findings, skill, seen),

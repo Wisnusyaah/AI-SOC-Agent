@@ -312,7 +312,7 @@ Integrasi Vareon di `AI-SOC-Agent` (dikonfigurasi lewat **Settings → Integrati
   - `GET /api/iocs/sha256/{hash}` — sebagai sumber **Tier 1** sebelum VirusTotal (Tier 2).
   - `GET /api/iocs/{type}/{value}` & `GET /api/iocs?ioc_type=url&search=...` — multi-IOC enrichment dari alert, command line, dan telemetry NGSIEM (IP publik, domain eksternal, URL, MD5, SHA256 tambahan).
   - `GET /api/mitre/d3fend/{technique_id}` — countermeasures MITRE D3FEND untuk teknik pada alert.
-- **Interactive Sessions Chat (7 MCP Tools Read-Only)**:
+- **Interactive Sessions Chat (10 MCP Tools Read-Only)**:
   - `vareon_lookup_ioc` → `/api/iocs/{type}/{value}` + `/api/iocs/ta-links/{type}/{value}`
   - `vareon_search_entities` → `/api/entities`
   - `vareon_get_entity_profile` → `/api/entities/{id}` + `/attack` + `/indicators`
@@ -320,11 +320,12 @@ Integrasi Vareon di `AI-SOC-Agent` (dikonfigurasi lewat **Settings → Integrati
   - `vareon_lookup_cve` → `/api/cve-db/{cve_id}` (fallback ke `/api/cve/lookup/{cve_id}`)
   - `vareon_get_d3fend` → `/api/mitre/d3fend/{technique_id}`
   - `vareon_search_articles` → `/api/articles`
+  - `vareon_ransomware_victims` → `/api/ransomware/victims`
+  - `vareon_threat_briefing` → `/api/spikes` + `/api/clusters/recent`
+  - `vareon_crossref` → `/api/crossref/cve/{cve_id}` & `/api/crossref/ta/{actor_name}`
 
 ### Endpoint Potensial untuk Pengembangan Berikutnya (Opsional)
 
-Jika ke depan ingin memperluas kemampuan SOC Agent tanpa mengubah kode Vareon, beberapa endpoint read-only yang paling bernilai untuk ditambah sebagai MCP tool baru antara lain:
-- `GET /api/ransomware/victims` — cek apakah organisasi/vendor/partner pernah muncul di leak site ransomware.
+Jika ke depan ingin memperluas kemampuan SOC Agent tanpa mengubah kode Vareon, beberapa endpoint read-only yang masih bisa ditambah antara lain:
 - `GET /api/tweets` — cek sinyal zero-day / PoC terbaru di X Intel sebelum masuk artikel berita.
-- `GET /api/spikes` & `GET /api/clusters/recent` — ringkasan tren lonjakan ancaman dan kampanye aktif untuk morning briefing SOC.
-- `GET /api/crossref/cve/{cve_id}` & `/api/crossref/ta/{actor_name}` — korelasi cepat CVE/Threat Actor terhadap PIR internal.
+- `GET /api/exec/brief` — membaca Executive Brief harian untuk ringkasan manajemen.
