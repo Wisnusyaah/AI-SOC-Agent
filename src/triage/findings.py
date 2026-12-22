@@ -151,6 +151,8 @@ class FindingReader:
                 intel=finding.intel,
                 cti=finding.cti,
                 ngsiem=finding.ngsiem,
+                decoded=finding.decoded,
+                fleet=finding.fleet,
             )
         return data
 

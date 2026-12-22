@@ -523,7 +523,7 @@ _VAREON_SHA1_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _VAREON_MD5_RE = re.compile(r"^[0-9a-fA-F]{32}$")
 _VAREON_CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
 _VAREON_TECH_RE = re.compile(r"^T\d{4}(?:\.\d{3})?$", re.IGNORECASE)
-_VAREON_LOOKUP_TYPES = frozenset({"auto", "sample", "sha256", "sha1", "md5", "ip", "domain", "url", "cve", "technique"})
+_VAREON_LOOKUP_TYPES = frozenset({"auto", "sample", "sha256", "sha1", "md5", "ip", "domain", "url", "cve", "technique", "entity"})
 
 
 class VareonLookupBody(BaseModel):
@@ -743,7 +743,9 @@ def _detect_lookup_type(raw_type: str, value: str) -> str:
         pass
     if "." in value and not any(ch.isspace() for ch in value):
         return "domain"
-    raise ValueError("Could not detect indicator type. Choose a type or enter a valid SHA-256, MD5, IP, domain, URL, CVE, or ATT&CK ID.")
+    if 2 <= len(value) <= 80 and any(ch.isalpha() for ch in value) and "/" not in value:
+        return "entity"
+    raise ValueError("Could not detect indicator type. Choose a type or enter a valid SHA-256, MD5, IP, domain, URL, CVE, ATT&CK ID, or entity name.")
 
 
 def _run_vareon_lookup(ioc_type: str, value: str) -> Dict[str, Any]:
@@ -843,6 +845,92 @@ def _run_vareon_lookup(ioc_type: str, value: str) -> Dict[str, Any]:
                     "cisa_kev": kev,
                     "monitored": bool(detail.get("monitored") or detail.get("in_techstack")),
                     "description": desc,
+                },
+            }
+
+        if kind == "entity":
+            term = clean_text(raw_val, 80)
+            resolved = None
+            entities: List[Dict[str, Any]] = []
+            try:
+                resolved = client.resolve_entity(
+                    term,
+                    entity_type="intrusion-set,malware,tool,campaign",
+                    timeout=10.0,
+                )
+            except Exception:  # noqa: BLE001
+                resolved = None
+            if isinstance(resolved, dict) and resolved.get("name"):
+                entities.append(resolved)
+            else:
+                listed = client.search_entities(
+                    term,
+                    entity_type="intrusion-set,malware,tool,campaign",
+                    limit=5,
+                    timeout=10.0,
+                )
+                raw_items = listed.get("items") if isinstance(listed, dict) else []
+                entities = [it for it in (raw_items if isinstance(raw_items, list) else []) if isinstance(it, dict)][:3]
+
+            art_body = client.search_articles(term, limit=3, sort="priority", timeout=10.0)
+            raw_arts = art_body.get("articles") if isinstance(art_body, dict) else []
+            articles: List[Dict[str, Any]] = []
+            for art in (raw_arts if isinstance(raw_arts, list) else [])[:3]:
+                if not isinstance(art, dict) or not art.get("title"):
+                    continue
+                articles.append({
+                    "title": clean_text(art.get("title") or "", 140),
+                    "source": clean_text(art.get("source") or "", 48),
+                    "posted_on": clean_text(art.get("posted_on") or "", 16)[:10],
+                    "url": art.get("url") if isinstance(art.get("url"), str) and art.get("url").lower().startswith(("http://", "https://")) else None,
+                    "summary": clean_text(art.get("summary") or "", 180),
+                })
+
+            linked_cves: List[str] = []
+            if entities and isinstance(entities[0].get("id"), int):
+                try:
+                    cves_body = client.get_entity_cves(int(entities[0]["id"]), limit=5, timeout=10.0)
+                    raw_cves = cves_body.get("cves") if isinstance(cves_body, dict) else (cves_body if isinstance(cves_body, list) else [])
+                    for entry in (raw_cves if isinstance(raw_cves, list) else [])[:5]:
+                        cid = entry if isinstance(entry, str) else (entry.get("cve_id") or entry.get("name") if isinstance(entry, dict) else "")
+                        if isinstance(cid, str) and _VAREON_CVE_RE.match(cid.strip()):
+                            linked_cves.append(cid.strip().upper())
+                except Exception:  # noqa: BLE001
+                    pass
+
+            ms = round((time.perf_counter() - t0) * 1000)
+            found = bool(entities or articles)
+            primary = entities[0] if entities else None
+            if primary:
+                ent_summary = f"{clean_text(primary.get('name') or term, 60)} ({clean_text(primary.get('type') or 'entity', 24)})"
+                if primary.get("mentions_30d") is not None:
+                    ent_summary += f" · {primary['mentions_30d']} mentions (30d)"
+                if articles:
+                    ent_summary += f" · {len(articles)} related article(s)"
+            elif articles:
+                ent_summary = f"No exact entity, but found {len(articles)} related CTI article(s) mentioning '{term}'."
+            else:
+                ent_summary = f"No Vareon entity or CTI articles matched '{term}'."
+
+            return {
+                "success": True,
+                "found": found,
+                "status": "found" if found else "not_found",
+                "ioc_type": "entity",
+                "value": term,
+                "latency_ms": ms,
+                "endpoint": "GET /api/entities/resolve + GET /api/articles",
+                "summary": ent_summary,
+                "details": {
+                    "entity": {
+                        "name": clean_text(primary.get("name") or "", 64),
+                        "type": clean_text(primary.get("type") or "", 24),
+                        "aliases": [clean_text(a, 40) for a in (primary.get("aliases") or []) if clean_text(a, 40)][:5],
+                        "mentions_30d": primary.get("mentions_30d"),
+                        "description": clean_text(primary.get("description") or primary.get("profile_summary") or "", 220),
+                    } if primary else None,
+                    "articles": articles,
+                    "linked_cves": linked_cves,
                 },
             }
 

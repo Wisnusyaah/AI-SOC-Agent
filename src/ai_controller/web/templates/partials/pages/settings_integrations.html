@@ -256,8 +256,9 @@
                                                                 <option value="url">URL</option>
                                                                 <option value="cve">CVE ID</option>
                                                                 <option value="technique">ATT&amp;CK ID</option>
+                                                                <option value="entity">Entity / Articles</option>
                                                             </select>
-                                                            <input id="vareon-lookup-value" type="text" class="intel-mono" placeholder="Paste SHA-256, IP, domain, URL, CVE, or T1059.001…" spellcheck="false">
+                                                            <input id="vareon-lookup-value" type="text" class="intel-mono" placeholder="Paste SHA-256, IP, domain, URL, CVE, T1059.001, or tool/actor (e.g. artex, APT28)…" spellcheck="false">
                                                             <button type="submit" id="vareon-lookup-btn" class="btn btn-primary btn-sm">Check</button>
                                                         </form>
 
@@ -267,6 +268,7 @@
                                                             <button type="button" class="vareon-preset-btn" data-vareon-preset="eicar">EICAR SHA-256</button>
                                                             <button type="button" class="vareon-preset-btn" data-vareon-preset="d3fend">T1059.001 D3FEND</button>
                                                             <button type="button" class="vareon-preset-btn" data-vareon-preset="cve">CVE-2024-3400</button>
+                                                            <button type="button" class="vareon-preset-btn" data-vareon-preset="entity">APT28 Entity</button>
                                                         </div>
 
                                                         <div id="vareon-lookup-result" class="vareon-lookup-result" role="status" aria-live="polite">

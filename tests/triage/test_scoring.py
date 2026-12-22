@@ -38,10 +38,24 @@ def status_of(result):
 
 @pytest.mark.parametrize("quote", [
     "root", "user: root", "user : root", '"user": "root"', "  SUDO   /usr/local/dlpvendor/agent/bin/UNINSTALL.sh ",
-    "dlpvendor/agent", "count: 3", "49632",
+    "dlpvendor/agent", "count: 3", "49632", "detection.user: root",
 ])
 def test_a_quote_from_the_data_counts_whatever_its_case_spacing_or_json_quotes(quote):
     assert quote_found(quote, SEEN)
+
+
+def test_dotted_nested_leaf_quotes_from_fleet_and_alert_verify_without_spanning_leaves():
+    fleet = json.dumps({
+        "window_days": 7,
+        "same_hash": {"unique_hosts": 1, "total_alerts": 2, "scope": "isolated_to_this_host"},
+        "same_host_2h_alerts": 2,
+    })
+    assert quote_found("same_hash.unique_hosts: 1", [fleet])
+    assert quote_found("same_hash unique_hosts: 1", [fleet])
+    assert quote_found("unique_hosts: 1", [fleet])
+    assert quote_found("same_hash.scope: isolated_to_this_host", [fleet])
+    assert not quote_found("same_hash.unique_hosts: 2", [fleet])
+    assert not quote_found("1 2", [fleet])
 
 
 @pytest.mark.parametrize("quote", [

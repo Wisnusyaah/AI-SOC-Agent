@@ -255,6 +255,85 @@ def _cti_iocs(members: List[AlertItem]) -> Optional[Dict[str, Any]]:
     return _table(["Tipe IOC", "Indikator", "Hasil Vareon CTI"], list(seen.values()), ["14%", "44%", "42%"])
 
 
+def _cti_context(members: List[AlertItem]) -> Optional[Dict[str, Any]]:
+    """Contextual Vareon CTI table (watchlist, CVEs, matched entities, related articles, D3FEND), when present."""
+    rows: List[List[str]] = []
+    seen_keys: set = set()
+
+    def add_row(key: tuple, category: str, finding_text: str, detail: str) -> None:
+        if not finding_text or key in seen_keys:
+            return
+        seen_keys.add(key)
+        rows.append([category, finding_text, detail])
+
+    for item in members:
+        cti = (item.finding or {}).get("cti")
+        if not isinstance(cti, dict) or cti.get("error"):
+            continue
+        wl = [str(w).strip() for w in (cti.get("watchlist_matches") or []) if isinstance(w, str) and w.strip()]
+        if wl:
+            add_row(
+                ("watchlist", ",".join(sorted(w.lower() for w in wl))),
+                "Watchlist TA",
+                ", ".join(wl[:6]),
+                "Cocok dengan watchlist Threat Actor organisasi di Vareon",
+            )
+        for cve in (cti.get("cves") or [])[:4]:
+            if not isinstance(cve, dict) or not cve.get("cve_id"):
+                continue
+            cid = str(cve["cve_id"])
+            bits: List[str] = []
+            if cve.get("cvss_score") is not None:
+                sev = f" {cve['severity']}" if cve.get("severity") else ""
+                bits.append(f"CVSS {cve['cvss_score']}{sev}")
+            if cve.get("cisa_kev"):
+                bits.append("CISA KEV")
+            if cve.get("in_techstack"):
+                bits.append("Masuk techstack internal")
+            pirs = [str(p) for p in (cve.get("pirs") or []) if p][:2]
+            if pirs:
+                bits.append("PIR: " + ", ".join(pirs))
+            if cve.get("summary"):
+                bits.append(str(cve["summary"])[:140])
+            add_row(("cve", cid), "CVE Vareon", cid, "; ".join(bits) or "Tercatat di Vareon CVE DB")
+
+        for ent in (cti.get("entities") or [])[:4]:
+            if not isinstance(ent, dict) or not ent.get("name"):
+                continue
+            ename = str(ent["name"])
+            etype = str(ent.get("type") or "entity")
+            bits = []
+            if ent.get("mentions_30d") is not None:
+                bits.append(f"{ent['mentions_30d']} sebutan (30h)")
+            if ent.get("description"):
+                bits.append(str(ent["description"])[:150])
+            add_row(("entity", ename.lower()), "Entitas CTI", f"{ename} ({etype})", "; ".join(bits) or "Dikenali di Vareon")
+
+        for art in (cti.get("articles") or [])[:3]:
+            if not isinstance(art, dict) or not art.get("title"):
+                continue
+            title = str(art["title"])[:110]
+            meta = " · ".join(p for p in (art.get("source"), art.get("posted_on")) if p)
+            summary = str(art.get("summary") or "")[:120]
+            detail = " — ".join(p for p in (meta, summary) if p) or "Artikel CTI terkait di Vareon"
+            add_row(("article", title.lower()), "Artikel CTI", title, detail)
+
+        tech = cti.get("technique")
+        if isinstance(tech, dict) and isinstance(tech.get("countermeasures"), list) and tech["countermeasures"]:
+            tid = str(tech.get("technique_id") or "")
+            cms = [
+                f"{c.get('id', '')} {c.get('name', '')}".strip()
+                for c in tech["countermeasures"][:5]
+                if isinstance(c, dict) and c.get("name")
+            ]
+            if tid and cms:
+                add_row(("d3fend", tid), "MITRE D3FEND", tid, ", ".join(cms))
+
+    if not rows:
+        return None
+    return _table(["Kategori", "Temuan CTI Vareon", "Keterangan"], rows, ["16%", "34%", "50%"])
+
+
 def build_document(
     incident: Incident, narrative: Dict[str, Any], *, refreshed: bool, tz: Optional[tzinfo] = None
 ) -> Dict[str, Any]:
@@ -267,6 +346,9 @@ def build_document(
     cti_table = _cti_iocs(members)
     if cti_table is not None:
         evidence.append(cti_table)
+    cti_ctx_table = _cti_context(members)
+    if cti_ctx_table is not None:
+        evidence.append(cti_ctx_table)
 
     notice = None
     if not refreshed:

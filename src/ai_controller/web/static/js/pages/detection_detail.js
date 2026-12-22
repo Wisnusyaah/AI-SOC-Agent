@@ -577,6 +577,120 @@ class DetectionDetail {
         layout.append(factsCard);
 
         host.append(layout);
+
+        const finding = detail.finding;
+        if (finding && Array.isArray(finding.decoded) && finding.decoded.length) {
+            this.renderDecodedPayloads(host, finding.decoded);
+        }
+        if (finding && finding.fleet) {
+            this.renderFleetContext(host, finding.fleet);
+        }
+    }
+
+    renderDecodedPayloads(host, items) {
+        const panel = this.node('section', 'det-panel det-checks-panel det-context-panel');
+        const head = this.node('div', 'det-panel-head');
+        const headLeft = this.node('div', 'det-panel-head-left');
+        headLeft.append(
+            this.node('h4', null, 'Decoded command payloads'),
+            this.node('span', 'det-panel-sub', `${items.length} decoded`),
+        );
+        head.append(headLeft);
+        panel.append(head);
+
+        const list = this.node('ul', 'det-intel-list');
+        items.forEach((item) => {
+            if (!item || !item.decoded) return;
+            const row = this.node('li', 'det-intel-item');
+            const rh = this.node('div', 'det-intel-head');
+            if (item.encoding) rh.append(this.node('span', 'det-ioc-kind', String(item.encoding)));
+            rh.append(this.node('strong', 'det-intel-role', String(item.source || 'cmdline')));
+            rh.append(this.copyButton(String(item.decoded), 'decoded payload', 'Copy'));
+            row.append(rh);
+            const pre = this.node('pre', 'det-decoded-pre', String(item.decoded));
+            row.append(pre);
+            list.append(row);
+        });
+        if (list.childElementCount) {
+            panel.append(list);
+            host.append(panel);
+        }
+    }
+
+    renderFleetContext(host, fleet) {
+        if (!fleet || typeof fleet !== 'object') return;
+        const panel = this.node('section', 'det-panel det-checks-panel det-context-panel');
+        const head = this.node('div', 'det-panel-head');
+        const headLeft = this.node('div', 'det-panel-head-left');
+        const days = fleet.window_days || 7;
+        headLeft.append(
+            this.node('h4', null, `Fleet prevalence (${days}d)`),
+            this.node('span', 'det-panel-sub', 'Local cross-host blast radius'),
+        );
+        head.append(headLeft);
+        panel.append(head);
+
+        const body = this.node('div', 'det-fleet-body');
+        const grid = this.node('div', 'det-fleet-grid');
+        const addMetric = (label, value, sub, tone = '') => {
+            const box = this.node('div', `det-fleet-box${tone ? ` ${tone}` : ''}`);
+            box.append(
+                this.node('span', 'det-fleet-label', label),
+                this.node('strong', 'det-fleet-val', value),
+            );
+            if (sub) box.append(this.node('span', 'det-fleet-sub', sub));
+            grid.append(box);
+        };
+
+        const scopeWords = (scope) => String(scope || '').replace(/_/g, ' ');
+        if (fleet.same_hash) {
+            const h = fleet.same_hash;
+            const tone = h.unique_hosts >= 4 ? 'is-wide' : (h.unique_hosts >= 2 ? 'is-warn' : '');
+            addMetric(
+                'Same file hash',
+                `${h.unique_hosts} host${h.unique_hosts === 1 ? '' : 's'}`,
+                `${h.total_alerts} alert${h.total_alerts === 1 ? '' : 's'} · ${scopeWords(h.scope)}`,
+                tone,
+            );
+        }
+        if (fleet.same_rule) {
+            const r = fleet.same_rule;
+            addMetric(
+                'Same detection rule',
+                `${r.unique_hosts} host${r.unique_hosts === 1 ? '' : 's'}`,
+                `${r.total_alerts} alert${r.total_alerts === 1 ? '' : 's'} · ${scopeWords(r.scope)}`,
+            );
+        }
+        if (fleet.same_host_2h_alerts != null) {
+            const n = Number(fleet.same_host_2h_alerts);
+            addMetric(
+                'Same host (±2h burst)',
+                `${n} alert${n === 1 ? '' : 's'}`,
+                n >= 3 ? 'Multiple alerts in short window' : 'Low host burst',
+                n >= 4 ? 'is-warn' : '',
+            );
+        }
+        body.append(grid);
+
+        const otherHosts = [];
+        const seen = new Set();
+        [fleet.same_hash && fleet.same_hash.other_hosts, fleet.same_rule && fleet.same_rule.other_hosts].forEach((arr) => {
+            (Array.isArray(arr) ? arr : []).forEach((h) => {
+                if (h && !seen.has(h)) {
+                    seen.add(h);
+                    otherHosts.push(h);
+                }
+            });
+        });
+        if (otherHosts.length) {
+            const chips = this.node('div', 'det-cti-meta');
+            chips.append(this.node('span', 'det-panel-sub', 'Other affected hosts:'));
+            otherHosts.forEach((h) => chips.append(this.node('span', 'det-cti-chip is-mono', String(h))));
+            body.append(chips);
+        }
+
+        panel.append(body);
+        host.append(panel);
     }
 
     /* Grandparent, parent, then the process that raised the alert. Alerts stored before the names were kept

@@ -252,3 +252,19 @@ async def test_runner_decodes_powershell_feeds_vareon_and_includes_fleet_context
     assert by_id["intel"] == "counted"
     # High-signal NetworkConnectIP4 was prioritized ahead of LocaleFileRead in stored NGSIEM events!
     assert outcome.ngsiem["events"][0]["#event_simpleName"] == "NetworkConnectIP4"
+
+    # Decoded payloads and fleet blast-radius context are persisted on Finding and returned by FindingReader!
+    finding_dict = outcome.finding()
+    assert finding_dict["decoded"] and hidden_ps in finding_dict["decoded"][0]["decoded"]
+    assert finding_dict["fleet"] and finding_dict["fleet"]["same_hash"]["scope"] == "isolated_to_this_host"
+
+    from src.triage.findings import FindingReader
+    from src.triage.queue import JobQueue
+
+    queue = JobQueue(store.engine)
+    queue.enqueue_new()
+    claimed = queue.claim("worker-test")[0]
+    fid = queue.complete(claimed["job_id"], "worker-test", finding_dict)
+    stored = FindingReader(store.engine).get(fid)
+    assert stored["decoded"][0]["encoding"] == "powershell_base64"
+    assert stored["fleet"]["same_hash"]["unique_hosts"] == 1

@@ -46,6 +46,7 @@ _ARTIFACT_FILE_FIND = re.compile(
     re.IGNORECASE,
 )
 _HEX_LIKE = re.compile(r"^[0-9a-f]{6,}$")
+_UNICODE_ESCAPE_LIKE = re.compile(r"^u[0-9a-f]{4,}$")
 _ARTIFACT_EXT_RE = re.compile(
     r"(?:\.tar\.gz|\.(?:exe|dll|sys|bin|elf|macho|ps1|sh|bat|cmd|vbs|js|py|zip|tgz|gz|7z|rar|dmg|pkg|msi|deb|rpm|jar|apk|scr|com|pif|lnk|app))$",
     re.IGNORECASE,
@@ -60,13 +61,16 @@ _GENERIC_ARTIFACT_NAMES = frozenset({
     "go", "cargo", "rustc", "gcc", "clang", "make", "cmake",
     "curl", "wget", "ssh", "scp", "sftp", "rsync", "git", "svn",
     "tar", "gzip", "gunzip", "unzip", "zip", "7z", "7za", "bzip2", "xz",
+    "winrar", "rar", "unrar", "winzip", "peazip", "bandizip",
     "svchost", "explorer", "rundll32", "regsvr32", "mshta", "wscript", "cscript", "wmic",
     "msiexec", "schtasks", "net", "net1", "netsh", "ipconfig", "ping", "nslookup",
     "whoami", "hostname", "tasklist", "taskkill", "certutil", "bitsadmin", "reg", "regedit",
     "attrib", "xcopy", "robocopy", "findstr", "icacls", "takeown", "conhost", "csrss",
     "lsass", "services", "wininit", "winlogon", "smss", "spoolsv", "dllhost", "taskhostw",
     "sihost", "ctfmon", "searchindexer", "runtimebroker", "backgroundtaskhost",
-    "chrome", "msedge", "firefox", "safari", "code", "slack", "teams", "zoom", "outlook",
+    "chrome", "msedge", "firefox", "safari", "brave", "opera", "vivaldi", "arc",
+    "code", "slack", "teams", "zoom", "outlook", "spotify", "spotifylauncher", "discord",
+    "telegram", "whatsapp", "notepad", "finder", "terminal", "iterm", "iterm2",
     "winword", "excel", "powerpnt", "acrobat", "onedrive", "dropbox",
     "docker", "kubectl", "helm", "terraform", "ansible",
     "sudo", "cron", "crond", "systemd", "launchd", "osascript", "open",
@@ -226,7 +230,7 @@ def _normalize_artifact_name(raw: Any, hostname_parts: Collection[str] = ()) -> 
         return None
     if not re.match(r"^[a-z][a-z0-9._-]{3,39}$", low):
         return None
-    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")):
+    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")) or _UNICODE_ESCAPE_LIKE.match(low):
         return None
     if low in _GENERIC_ARTIFACT_NAMES:
         return None
@@ -501,7 +505,7 @@ def _normalize_artifact_name(raw: Any, hostname_parts: Collection[str] = ()) -> 
         return None
     if not re.match(r"^[a-z][a-z0-9._-]{3,39}$", low):
         return None
-    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")):
+    if _HEX_LIKE.match(low.replace("-", "").replace("_", "")) or _UNICODE_ESCAPE_LIKE.match(low):
         return None
     if low in _GENERIC_ARTIFACT_NAMES:
         return None

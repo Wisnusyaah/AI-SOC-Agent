@@ -148,7 +148,7 @@ def test_upgrade_creates_the_tables_and_is_repeatable(engine):
     indexes = {index["name"] for index in inspector.get_indexes("detections")}
     assert {"ix_detections_endpoint_id", "ix_detections_state_rank", "ix_detections_dedupe"} <= indexes
     with engine.connect() as conn:
-        assert conn.exec_driver_sql("select version_num from alembic_version").scalar() == "0014_vareon_cti"
+        assert conn.exec_driver_sql("select version_num from alembic_version").scalar() == "0015_finding_context"
 
 
 def test_the_migration_matches_the_models(engine):

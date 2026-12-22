@@ -79,6 +79,62 @@ def _cti(cti: Any) -> Any:
     return hits or None
 
 
+def _cti_context(cti: Any) -> Optional[Dict[str, Any]]:
+    """Contextual Vareon CTI (watchlist, CVEs, entities, related articles, D3FEND) for narrative synthesis."""
+    if not isinstance(cti, dict) or cti.get("error"):
+        return None
+    out: Dict[str, Any] = {}
+    wl = [w for w in (cti.get("watchlist_matches") or []) if isinstance(w, str) and w.strip()]
+    if wl:
+        out["watchlist_matches"] = wl[:6]
+    cves = []
+    for cve in (cti.get("cves") or [])[:3]:
+        if isinstance(cve, dict) and cve.get("cve_id"):
+            cves.append({
+                "cve_id": cve.get("cve_id"),
+                "cvss_score": cve.get("cvss_score"),
+                "severity": cve.get("severity"),
+                "cisa_kev": bool(cve.get("cisa_kev")),
+                "in_techstack": bool(cve.get("in_techstack")),
+                "pirs": (cve.get("pirs") or [])[:3],
+                "threat_actors": (cve.get("threat_actors") or [])[:4],
+            })
+    if cves:
+        out["cves"] = cves
+    entities = []
+    for ent in (cti.get("entities") or [])[:4]:
+        if isinstance(ent, dict) and ent.get("name"):
+            entities.append({
+                "name": ent.get("name"),
+                "type": ent.get("type"),
+                "mentions_30d": ent.get("mentions_30d"),
+                "description": ent.get("description"),
+            })
+    if entities:
+        out["entities"] = entities
+    articles = []
+    for art in (cti.get("articles") or [])[:3]:
+        if isinstance(art, dict) and art.get("title"):
+            articles.append({
+                "title": art.get("title"),
+                "source": art.get("source"),
+                "posted_on": art.get("posted_on"),
+                "threat_actors": (art.get("threat_actors") or [])[:3],
+            })
+    if articles:
+        out["articles"] = articles
+    tech = cti.get("technique")
+    if isinstance(tech, dict) and isinstance(tech.get("countermeasures"), list) and tech["countermeasures"]:
+        cms = [
+            f"{c.get('id', '')} {c.get('name', '')}".strip()
+            for c in tech["countermeasures"][:5]
+            if isinstance(c, dict) and c.get("name")
+        ]
+        if cms:
+            out["d3fend"] = {"technique_id": tech.get("technique_id"), "countermeasures": cms}
+    return out or None
+
+
 def _finding(finding: Optional[Dict[str, Any]]) -> Any:
     if not finding:
         return NOT_ANALYSED
@@ -99,6 +155,9 @@ def _finding(finding: Optional[Dict[str, Any]]) -> Any:
     cti_hits = _cti(finding.get("cti"))
     if cti_hits:
         out["cti"] = cti_hits
+    cti_ctx = _cti_context(finding.get("cti"))
+    if cti_ctx:
+        out["cti_context"] = cti_ctx
     return out
 
 

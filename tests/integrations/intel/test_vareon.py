@@ -784,13 +784,18 @@ def test_artifacts_and_cves_extraction_handles_artex_and_filters_os_noise():
     cves = cves_from_context(artex_alert, ngsiem=ngsiem)
     assert cves == [("CVE-2024-3400", "alert description")]
 
-    # Sensor testing & standard OS binaries produce zero artifact queries
+    # Sensor testing, standard OS/archive utilities (winrar/spotify), and unicode null escapes (u0000) produce zero queries
     test_alert = {
         "filename": "bash",
         "cmdline": "bash falcon_detection_test_linux_mac.sh all",
         "device": {"hostname": "PID-ITSEC-FG2659.local"},
     }
     assert artifacts_from_context(test_alert) == []
+    noise_alert = {
+        "filename": "WinRAR.exe",
+        "quarantined_files": [{"filename": "u0000"}, {"filename": "SpotifyLauncher.exe"}],
+    }
+    assert artifacts_from_context(noise_alert) == []
 
     # Versioned offensive tool binary normalizes cleanly
     chisel_alert = {"filename": "chisel_1.9.1_windows_amd64.exe", "cmdline": "chisel_1.9.1_windows_amd64.exe client"}
@@ -964,3 +969,109 @@ def test_contextual_vareon_chaining_entity_to_cve_and_cve_to_articles_fallback()
     assert len(calls) == first_count
     assert enr2.cti_record["cves"][0]["cve_id"] == "CVE-2024-1709"
     assert any(a["id"] == 6002 for a in enr2.cti_record["articles"])
+
+
+def test_incident_report_includes_contextual_vareon_cti_table_and_narrative_context():
+    from src.reports.document import build_document
+    from src.reports.incident import Incident
+    from src.reports.narrative import build_material
+    from tests.reports.test_document import FINDING, NARRATIVE, WIB, item, tables
+
+    ctx_finding = {
+        **FINDING,
+        "cti": {
+            "source": "Vareon",
+            "iocs": [],
+            "watchlist_matches": ["UTA0218"],
+            "cves": [{
+                "cve_id": "CVE-2024-3400",
+                "cvss_score": 10.0,
+                "severity": "CRITICAL",
+                "cisa_kev": True,
+                "in_techstack": True,
+                "pirs": ["Perimeter Edge Appliances"],
+                "threat_actors": ["UTA0218"],
+                "summary": "Command injection in PAN-OS GlobalProtect.",
+            }],
+            "entities": [{
+                "name": "Artex",
+                "type": "tool",
+                "mentions_30d": 5,
+                "description": "Dual-use artifact extraction utility.",
+            }],
+            "articles": [{
+                "title": "Analysis of Artex Utility in Recent Intrusion Tests",
+                "source": "APAC CTI Watch",
+                "posted_on": "2026-12-18",
+                "summary": "Artex binary packaged in ZIP archives.",
+                "threat_actors": ["UTA0218"],
+            }],
+            "technique": {
+                "technique_id": "T1059.004",
+                "countermeasures": [{"id": "D3-PSA", "name": "Process Spawn Analysis"}],
+            },
+        },
+    }
+    inc = Incident([item(1, finding=ctx_finding)])
+    doc = build_document(inc, NARRATIVE, refreshed=True, tz=WIB)
+    sec_tables = tables(doc, "4.1.2")
+    ctx_table = next((t for t in sec_tables if t["head"][0] == "Kategori"), None)
+    assert ctx_table is not None
+    cats = [row[0] for row in ctx_table["rows"]]
+    assert {"Watchlist TA", "CVE Vareon", "Entitas CTI", "Artikel CTI", "MITRE D3FEND"} <= set(cats)
+
+    material = build_material(inc, tz=WIB)
+    mat_ctx = material["alerts"][0]["finding"]["cti_context"]
+    assert mat_ctx["watchlist_matches"] == ["UTA0218"]
+    assert mat_ctx["cves"][0]["cve_id"] == "CVE-2024-3400" and mat_ctx["cves"][0]["in_techstack"] is True
+    assert mat_ctx["entities"][0]["name"] == "Artex"
+    assert mat_ctx["d3fend"]["technique_id"] == "T1059.004"
+
+
+def test_vareon_quick_lookup_supports_entity_and_articles_auto_detection(tmp_path, monkeypatch):
+    from src.ai_controller.web.routes import integrations as routes_integrations
+
+    client = _client(tmp_path, monkeypatch, edr=FALCON)
+    saved = client.put("/api/integrations/intel/config", json={
+        "enabled": True,
+        "vareon_base_url": BASE,
+        "vareon_key": PAT,
+        "vareon_verify_ssl": False,
+        "vareon_client_id": "default",
+    })
+    assert saved.status_code == 200
+
+    class EntityStubClient:
+        def resolve_entity(self, name, entity_type="", timeout=10.0):
+            return {
+                "id": 77,
+                "type": "tool",
+                "name": "Artex",
+                "aliases": ["artex-cli"],
+                "mentions_30d": 5,
+                "description": "Dual-use artifact extraction utility.",
+            }
+
+        def search_articles(self, query, limit=3, sort=None, timeout=10.0):
+            return {
+                "total": 1,
+                "articles": [{
+                    "title": "Analysis of Artex Utility",
+                    "source": "APAC CTI Watch",
+                    "posted_on": "2026-12-18",
+                    "url": "https://10.20.30.40/articles/5001",
+                    "summary": "Artex binary observed in review archives.",
+                }],
+            }
+
+        def get_entity_cves(self, entity_id, limit=5, timeout=10.0):
+            return {"cves": [{"cve_id": "CVE-2024-3400"}]}
+
+    monkeypatch.setattr(routes_integrations, "get_vareon_client", lambda: EntityStubClient())
+    resp = client.post("/api/integrations/intel/vareon/lookup", json={"ioc_type": "auto", "value": "artex"})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["found"] is True and body["ioc_type"] == "entity" and "Artex" in body["summary"]
+    assert body["details"]["entity"]["name"] == "Artex"
+    assert body["details"]["linked_cves"] == ["CVE-2024-3400"]
+    assert body["details"]["articles"][0]["title"] == "Analysis of Artex Utility"

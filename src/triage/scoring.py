@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from .skills import Skill
 
@@ -40,19 +40,25 @@ def _normalise(text: str) -> str:
     return _COLON_SPACE.sub(":", _SPACE.sub(" ", text.replace('"', "")).strip().lower())
 
 
-def _leaves(node: Any, key: str = "") -> Iterator[str]:
-    """Every value on its own and as "key: value", so a quote can never be stitched from two values."""
+def _leaves(node: Any, path: Tuple[str, ...] = ()) -> Iterator[str]:
+    """Every value on its own and as "key: value" (plus dotted ancestor paths), never stitching two leaves."""
     if isinstance(node, dict):
         for name, value in node.items():
-            yield from _leaves(value, str(name))
+            yield from _leaves(value, (*path, str(name)))
     elif isinstance(node, list):
         for value in node:
-            yield from _leaves(value, key)
+            yield from _leaves(value, path)
     else:
         text = node if isinstance(node, str) else json.dumps(node)
         yield text
-        if key:
-            yield f"{key}: {text}"
+        if path:
+            # Emit leaf key ("unique_hosts: 1") plus dotted/spaced ancestor paths
+            # ("same_hash.unique_hosts: 1" / "same_hash unique_hosts: 1") for nested JSON blocks.
+            for start in range(len(path)):
+                parts = path[start:]
+                yield f"{'.'.join(parts)}: {text}"
+                if len(parts) > 1:
+                    yield f"{' '.join(parts)}: {text}"
 
 
 def _lines(seen: Sequence[str]) -> List[str]:

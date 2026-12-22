@@ -88,6 +88,8 @@ class RunOutcome:
     intel: Optional[List[Dict[str, Any]]] = None  # what the intel sources said, as the model was shown it; None = no lookup
     cti: Optional[Dict[str, Any]] = None  # multi-IOC and D3FEND context from Vareon CTI; None = did not run
     ngsiem: Optional[Dict[str, Any]] = None  # bounded NGSIEM search and the telemetry shown to the model
+    decoded: Optional[List[Dict[str, Any]]] = None  # decoded command-line payloads shown to the model
+    fleet: Optional[Dict[str, Any]] = None  # local cross-host prevalence context shown to the model
 
     def finding(self) -> Dict[str, Any]:
         return {
@@ -107,6 +109,8 @@ class RunOutcome:
             "intel": self.intel,
             "cti": self.cti,
             "ngsiem": self.ngsiem,
+            "decoded": self.decoded,
+            "fleet": self.fleet,
             "tool_trace": self.tool_trace,
             "provider": self.provider,
             "model": self.model,
@@ -689,4 +693,6 @@ class TriageRunner:
             intel=enrichment.record,
             cti=enrichment.cti_record,
             ngsiem=ngsiem,
+            decoded=redactor.tool_result(decoded_artifacts) if decoded_artifacts else None,
+            fleet=redactor.tool_result(fleet_ctx) if fleet_ctx else None,
         )

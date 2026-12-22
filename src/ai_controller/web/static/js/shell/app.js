@@ -453,7 +453,44 @@ class AIController {
             lines.push(`- Current AI verdict: ${detail.finding.verdict.replace(/_/g, ' ')}`);
         }
         if (detail.file_hash) lines.push(`- SHA-256: ${detail.file_hash}`);
-        lines.push('Correlate Falcon and NGSIEM telemetry, verify the process tree, and summarize key IOCs.');
+        const cti = detail.finding && detail.finding.cti;
+        let hasCtiSignal = false;
+        if (cti && !cti.error) {
+            const wl = Array.isArray(cti.watchlist_matches) ? cti.watchlist_matches.filter(Boolean) : [];
+            if (wl.length) {
+                lines.push(`- Vareon Watchlist TA match: ${wl.join(', ')}`);
+                hasCtiSignal = true;
+            }
+            const ctiHits = Array.isArray(cti.iocs) ? cti.iocs.filter((i) => i && i.status === 'found') : [];
+            if (ctiHits.length) {
+                const hitText = ctiHits.slice(0, 4).map((i) => `${String(i.ioc_type || 'ioc').toUpperCase()} ${i.value}`).join(', ');
+                lines.push(`- Vareon IOC hits: ${hitText}`);
+                hasCtiSignal = true;
+            }
+            const cves = Array.isArray(cti.cves) ? cti.cves.filter((c) => c && c.cve_id) : [];
+            if (cves.length) {
+                const cveText = cves.slice(0, 3).map((c) => {
+                    const flags = [c.cisa_kev && 'KEV', c.in_techstack && 'in techstack'].filter(Boolean).join(', ');
+                    return flags ? `${c.cve_id} (${flags})` : c.cve_id;
+                }).join(', ');
+                lines.push(`- Vareon CVEs: ${cveText}`);
+                hasCtiSignal = true;
+            }
+            const ents = Array.isArray(cti.entities) ? cti.entities.filter((e) => e && e.name) : [];
+            if (ents.length) {
+                const entText = ents.slice(0, 3).map((e) => e.type ? `${e.name} [${e.type}]` : e.name).join(', ');
+                lines.push(`- Vareon Entities: ${entText}`);
+                hasCtiSignal = true;
+            }
+        }
+        if (detail.finding && Array.isArray(detail.finding.decoded) && detail.finding.decoded.length) {
+            lines.push(`- Decoded command payloads available: ${detail.finding.decoded.length}`);
+        }
+        if (hasCtiSignal) {
+            lines.push('Correlate Falcon and NGSIEM telemetry with Vareon CTI tools (entity profile, hunt pack Sigma/SPL, CVE/TA crossref, and articles), verify the process tree, and summarize key IOCs and recommended next steps.');
+        } else {
+            lines.push('Correlate Falcon and NGSIEM telemetry, check relevant Vareon CTI context if available, verify the process tree, and summarize key IOCs.');
+        }
         const prompt = lines.join('\n');
 
         const created = await this.api.createSession(sessionName, 'manual');

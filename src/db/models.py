@@ -131,6 +131,10 @@ class Finding(Base):
     cti: Mapped[Any] = mapped_column(JSONType, nullable=True)
     # Bounded NGSIEM query metadata and events shown to the model. None means it was unavailable.
     ngsiem: Mapped[Any] = mapped_column(JSONType, nullable=True)
+    # Deterministically decoded command-line payloads shown to the model. None means nothing needed decoding.
+    decoded: Mapped[Any] = mapped_column(JSONType, nullable=True)
+    # Blind-safe local cross-host fleet blast-radius metrics shown to the model. None means unavailable.
+    fleet: Mapped[Any] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
 
     __table_args__ = (

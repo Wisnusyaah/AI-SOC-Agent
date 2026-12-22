@@ -631,6 +631,12 @@ class IntegrationsSettingsManager {
             if (typeEl) typeEl.value = 'cve';
             if (valEl) valEl.value = 'CVE-2024-3400';
             this.runVareonLookup();
+            return;
+        }
+        if (preset === 'entity') {
+            if (typeEl) typeEl.value = 'entity';
+            if (valEl) valEl.value = 'APT28';
+            this.runVareonLookup();
         }
     }
 
@@ -694,9 +700,26 @@ class IntegrationsSettingsManager {
         if (status === 'error') {
             badgeClass = 'intel-pill is-err';
             badgeText = 'Error';
+        } else if (status === 'clean' && res.details && res.details.state === 'allowlisted') {
+            badgeClass = 'intel-pill is-ok';
+            badgeText = 'Allowlisted in Vareon';
+        } else if (status === 'clean') {
+            badgeClass = 'intel-pill is-ok';
+            badgeText = 'Clean';
         } else if (status === 'found') {
-            badgeClass = res.ioc_type === 'technique' ? 'intel-pill is-ok' : (res.ioc_type === 'cve' ? 'intel-pill is-warn' : 'intel-pill is-err');
-            badgeText = res.ioc_type === 'technique' ? 'D3FEND mapped' : (res.ioc_type === 'cve' ? 'CVE found' : 'Found in Vareon');
+            if (res.ioc_type === 'technique') {
+                badgeClass = 'intel-pill is-ok';
+                badgeText = 'D3FEND mapped';
+            } else if (res.ioc_type === 'cve') {
+                badgeClass = 'intel-pill is-warn';
+                badgeText = 'CVE found';
+            } else if (res.ioc_type === 'entity') {
+                badgeClass = 'intel-pill is-accent';
+                badgeText = 'Knowledge match';
+            } else {
+                badgeClass = 'intel-pill is-err';
+                badgeText = 'Found in Vareon';
+            }
         } else if (status === 'not_found') {
             badgeText = 'Not found';
         }
@@ -750,6 +773,22 @@ class IntegrationsSettingsManager {
                 details.monitored ? 'In techstack' : '',
             ].filter(Boolean).join(' · ');
             if (metaCve) rows.push(['Risk metadata', metaCve]);
+        }
+        if (res.ioc_type === 'entity') {
+            const ent = details.entity;
+            if (ent) {
+                if (ent.description) rows.push(['Entity profile', ent.description]);
+                if (Array.isArray(ent.aliases) && ent.aliases.length) rows.push(['Aliases', ent.aliases.join(', ')]);
+            }
+            if (Array.isArray(details.linked_cves) && details.linked_cves.length) {
+                rows.push(['Linked CVEs', details.linked_cves.join(', ')]);
+            }
+            if (Array.isArray(details.articles) && details.articles.length) {
+                const aText = details.articles
+                    .map((a) => [a.posted_on, a.source, a.title].filter(Boolean).join(' · '))
+                    .join(' | ');
+                rows.push(['Related articles', aText]);
+            }
         }
         if (details.first_seen || details.last_seen) {
             rows.push(['Seen window', [details.first_seen, details.last_seen].filter(Boolean).join(' → ')]);
